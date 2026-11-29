@@ -1,0 +1,498 @@
+{% extends "base.html" %}
+{% block titulo %}Controle de ativos{% endblock %}
+
+{% block conteudo %}
+<div class="container container-largo controle">
+  <div class="page-head page-head-acoes">
+    <div>
+      <h1>Controle de ativos</h1>
+      <p>O que cada colaborador tem em posse, as trocas e a nota de cuidado. Daqui sai o termo de entrega atualizado de quem ainda não assinou.</p>
+    </div>
+    <div class="acoes-topo">
+      <button class="btn btn-sec btn-peq" type="button" id="btn-atualizar" title="Busca de novo a lista de colaboradores no Microsoft 365">↻ Atualizar do M365</button>
+      <button class="btn btn-sec btn-peq" type="button" id="btn-modelos" title="Cadastrar marcas/modelos de ativos e acessórios usados na empresa">🏷️ Modelos de ativos</button>
+      <button class="btn btn-sec btn-peq" type="button" id="btn-importar">⇪ Importar planilha</button>
+      <details class="menu-export"{% if not usuario.ve_termos %} hidden{% endif %}>
+        <summary class="btn btn-sec btn-peq">⇩ Exportar</summary>
+        <div class="menu-export-lista">
+          <a href="{{ url_for('inventario_exportar') }}">Ativos por colaborador (.csv)</a>
+          <a href="{{ url_for('inventario_exportar', o='trocas') }}">Histórico de trocas (.csv)</a>
+          <a href="{{ url_for('inventario_exportar', o='upgrades') }}">Histórico de upgrades (.csv)</a>
+          <a href="{{ url_for('inventario_exportar', o='pilhas') }}">Histórico de troca de pilhas (.csv)</a>
+        </div>
+      </details>
+    </div>
+  </div>
+
+  <p class="selo-seguro">🔒 Toda inclusão, correção, troca, upgrade e baixa fica registrada com usuário, data e hora. Nada é apagado, e há cópia diária dos dados.</p>
+  <div class="alerta" id="aviso-m365" role="alert"></div>
+
+  <section class="kpis" id="kpis" aria-label="Resumo">
+    <button type="button" class="kpi" data-filtro="todos"><span class="kpi-n" id="k-colaboradores">–</span><span class="kpi-r">Colaboradores</span></button>
+    <button type="button" class="kpi" data-filtro="com_itens"><span class="kpi-n" id="k-com_itens">–</span><span class="kpi-r">Com itens cadastrados</span></button>
+    <button type="button" class="kpi kpi-pendente" data-filtro="pendentes"><span class="kpi-n" id="k-pendentes">–</span><span class="kpi-r">Pendentes</span></button>
+    <button type="button" class="kpi kpi-atencao" data-filtro="atencao"><span class="kpi-n" id="k-atencao">–</span><span class="kpi-r">Termo a revisar</span></button>
+    <div class="kpi"><span class="kpi-n" id="k-ativos">–</span><span class="kpi-r">Ativos em uso <small id="k-itens"></small></span></div>
+    <div class="kpi"><span class="kpi-n" id="k-trocas_12m">–</span><span class="kpi-r">Trocas em 12 meses <small id="k-culpa_12m"></small></span></div>
+  </section>
+
+  <div class="abas" role="tablist">
+    <button type="button" role="tab" class="aba ativa" data-aba="lista" aria-selected="true">Colaboradores</button>
+    <button type="button" role="tab" class="aba" data-aba="painel" aria-selected="false">📊 Painel</button>
+    <button type="button" role="tab" class="aba" data-aba="analises" aria-selected="false">Análises</button>
+  </div>
+
+  <section class="aba-conteudo painel-ap" id="aba-painel" hidden>
+    <div class="ap-topo">
+      <div>
+        <h2 class="ap-titulo">Panorama dos ativos de TI</h2>
+        <p class="hint" id="ap-atualizado"></p>
+      </div>
+      <div class="ap-acoes">
+        <button class="btn btn-sec btn-peq" type="button" id="ap-tela-cheia">⛶ Modo apresentação</button>
+        <button class="btn btn-sec btn-peq" type="button" id="ap-imprimir">🖨 Imprimir / PDF</button>
+      </div>
+    </div>
+
+    <div class="ap-heroi card">
+      <div class="ap-heroi-num"><span id="ap-pct">–</span><small>dos colaboradores estão <b>em dia</b> com cadastro e termo</small></div>
+      <p class="ap-heroi-frase" id="ap-frase"></p>
+    </div>
+
+    <div class="ap-tiles" id="ap-tiles"></div>
+
+    <div class="ap-grade">
+      <div class="card ap-card ap-largo">
+        <h3>Situação dos colaboradores</h3>
+        <p class="ap-sub">Quanto do cadastro está correto, com termo assinado e conferido.</p>
+        <div id="ap-situacao"></div>
+      </div>
+      <div class="card ap-card">
+        <h3>Termo de entrega de quem tem itens</h3>
+        <p class="ap-sub">Último termo de entrega de cada colaborador.</p>
+        <div id="ap-assinatura"></div>
+      </div>
+      <div class="card ap-card">
+        <h3>O que falta resolver</h3>
+        <p class="ap-sub">Pendências em aberto, por tipo.</p>
+        <div id="ap-pendencias"></div>
+      </div>
+      <div class="card ap-card">
+        <h3>Termos gerados por mês</h3>
+        <p class="ap-sub">Últimos 12 meses.</p>
+        <div id="ap-termos-mes" class="ap-colunas"></div>
+      </div>
+      <div class="card ap-card">
+        <h3>Trocas de equipamento por mês</h3>
+        <p class="ap-sub">Últimos 12 meses, pelo motivo da troca.</p>
+        <div id="ap-trocas-mes" class="ap-colunas"></div>
+      </div>
+      <div class="card ap-card">
+        <h3>Nota de cuidado</h3>
+        <p class="ap-sub">Colaboradores com itens, por faixa da nota (0 a 10).</p>
+        <div id="ap-notas"></div>
+      </div>
+      <div class="card ap-card">
+        <h3>Idade do parque</h3>
+        <p class="ap-sub">Há quanto tempo cada ativo está em uso.</p>
+        <div id="ap-idade"></div>
+      </div>
+      <div class="card ap-card ap-largo">
+        <h3>Situação por setor</h3>
+        <p class="ap-sub">Colaboradores com itens em cada setor (10 maiores).</p>
+        <div id="ap-setores"></div>
+      </div>
+    </div>
+    <div class="ap-dica" id="ap-dica" role="tooltip" hidden></div>
+  </section>
+
+  <section class="card aba-conteudo" id="aba-lista">
+    <div class="barra-filtros">
+      <input type="search" id="filtro-texto" placeholder="Buscar por nome, e-mail, setor ou patrimônio…" aria-label="Buscar colaborador">
+      <select id="filtro-situacao" aria-label="Filtrar por situação">
+        <option value="todos">Todos</option>
+        <option value="pendentes">Pendentes</option>
+        <option value="atencao">Termo a revisar</option>
+        <option value="em_dia">Em dia</option>
+        <option value="com_itens">Com itens</option>
+        <option value="sem_ativos">Não usam ativos</option>
+        <option value="equipamento_proprio">PJ – equipamento próprio</option>
+        <option value="fora_m365">Fora do M365 (desligados)</option>
+        <option value="ocultos">Ocultos (contas de serviço)</option>
+      </select>
+      <select id="filtro-setor" aria-label="Filtrar por setor"><option value="">Todos os setores</option></select>
+      <span class="hint" id="contagem"></span>
+    </div>
+    <div class="tabela-wrap">
+      <table class="tabela-controle">
+        <thead><tr id="cab-tabela"></tr></thead>
+        <tbody id="corpo-tabela"><tr><td class="carregando-linha" colspan="12"><span class="cep-carregando"></span> Carregando colaboradores do Microsoft 365…</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="aba-conteudo" id="aba-analises" hidden>
+    <div class="graficos">
+      <div class="card grafico"><h2>Itens em posse por tipo</h2><div class="barras" id="g-tipo"></div></div>
+      <div class="card grafico"><h2>Trocas por motivo <small class="hint">12 meses</small></h2><div class="barras" id="g-motivos"></div>
+        <div class="legenda"><span class="lg lg-colaborador"></span>Responsabilidade do colaborador <span class="lg lg-ciclo"></span>Ciclo de vida <span class="lg lg-empresa"></span>Decisão da empresa</div></div>
+      <div class="card grafico"><h2>Trocas por tipo de ativo <small class="hint">12 meses</small></h2><div class="barras" id="g-tipos-troca"></div></div>
+      <div class="card grafico"><h2>Tempo de uso dos ativos</h2><div class="barras" id="g-idade"></div>
+        <p class="hint">Pela data “em posse desde”. Ajuda a planejar a renovação antes do fim da vida útil.</p></div>
+      <div class="card grafico"><h2>Modelos mais usados</h2><div class="barras" id="g-modelos"></div></div>
+      <div class="card grafico"><h2>Itens por setor</h2><div class="barras" id="g-setor"></div></div>
+      <div class="card grafico grafico-largo"><h2>Menores notas de cuidado</h2><div id="g-notas"></div>
+        <p class="hint">Nota de 0 a 10: cai com trocas por responsabilidade do colaborador e sobe com o tempo e com pontos positivos. Só aparecem colaboradores com alguma troca.</p></div>
+    </div>
+  </section>
+</div>
+
+<!-- Painel do colaborador -->
+<div class="gaveta-fundo" id="gaveta-fundo" hidden></div>
+<aside class="gaveta" id="gaveta" aria-label="Ativos do colaborador" hidden>
+  <header class="gaveta-topo">
+    <div class="avatar" id="g-avatar"></div>
+    <div class="gaveta-id"><h2 id="g-nome"></h2><p class="hint" id="g-sub"></p></div>
+    <button type="button" class="gaveta-fechar" id="g-fechar" title="Fechar (Esc)">×</button>
+  </header>
+  <div class="gaveta-corpo" id="g-corpo">
+    <div class="g-resumo">
+      <div class="nota-anel" id="g-nota" title="Nota de cuidado"></div>
+      <div class="g-resumo-txt">
+        <b id="g-nota-faixa"></b>
+        <div class="hint" id="g-nota-detalhe"></div>
+        <details class="nota-regras"><summary>Como a nota sobe?</summary>
+          <ul>
+            <li>Com o tempo: cada perda vale inteira por 12 meses e depois diminui mês a mês até sumir aos 24 meses.</li>
+            <li>Com pontos positivos (válidos por 12 meses):
+              {% for k, b in bonus.items() %}{{ b.rotulo }} +{{ ('%g'|format(b.pontos))|replace('.', ',') }}{{ ", " if not loop.last else "." }}{% endfor %}</li>
+            <li>Os pontos positivos recuperam o que foi perdido; a nota nunca passa de 10.</li>
+          </ul>
+        </details>
+      </div>
+      <button class="btn btn-sec btn-peq g-bonus-btn" type="button" id="g-bonus" title="Registrar um ponto positivo (faz a nota subir)">+ Ponto positivo</button>
+    </div>
+    <div class="pendencias" id="g-pendencias"></div>
+
+    <div class="g-acoes">
+      <button class="btn btn-pri" type="button" id="g-incluir">+ Incluir item</button>
+      <a class="btn btn-sec" id="g-termo" href="#">📄 Gerar termo atualizado</a>
+      <button class="btn btn-sec" type="button" id="g-anexar" title="Termo já assinado em papel ou em outro sistema">📎 Anexar termo assinado</button>
+    </div>
+
+    <h3 class="g-titulo">Em posse <span class="hint" id="g-qtd"></span></h3>
+    <div id="g-itens"></div>
+    <label class="check-linha check-pj" id="g-pj-box"><input type="checkbox" id="g-pj">
+      <span><b>💼 Colaborador PJ – usa equipamento próprio (pessoal)</b>
+        <small class="hint" id="g-pj-ajuda">Não recebe ativos da empresa: fica sem pendência de itens e de termo.</small></span></label>
+    <div class="g-situacao" id="g-situacao-box">
+      <label for="g-situacao">Situação do cadastro</label>
+      <select id="g-situacao">{% for k, v in situacoes.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
+      <p class="hint">“Não usa ativos da empresa” e “PJ – usa equipamento próprio” tiram a pendência de quem realmente não recebeu nada. “Não é colaborador” esconde a conta da lista.</p>
+    </div>
+
+    <h3 class="g-titulo">Histórico</h3>
+    <div class="sub-abas" role="tablist">
+      <button type="button" class="sub-aba ativa" data-sub="trocas">Trocas <span id="g-n-trocas"></span></button>
+      <button type="button" class="sub-aba" data-sub="bonus">Pontos positivos <span id="g-n-bonus"></span></button>
+      <button type="button" class="sub-aba" data-sub="upgrades">Upgrades <span id="g-n-upgrades"></span></button>
+      <button type="button" class="sub-aba" data-sub="pilhas">🔋 Pilhas <span id="g-n-pilhas"></span></button>
+      <button type="button" class="sub-aba" data-sub="anteriores">Itens anteriores</button>
+      <button type="button" class="sub-aba" data-sub="eventos">Alterações</button>
+      <button type="button" class="sub-aba" data-sub="termos">Termos</button>
+    </div>
+    <div class="sub-conteudo" id="g-hist"></div>
+  </div>
+</aside>
+
+<!-- Incluir / corrigir item -->
+<dialog class="dlg" id="dlg-item">
+  <form method="dialog" class="dlg-form" id="form-item" novalidate>
+    <header><h2 id="dlg-item-titulo">Incluir item</h2><button type="button" class="gaveta-fechar" data-fechar>×</button></header>
+    <p class="hint" id="dlg-item-quem"></p>
+    <div class="grid" id="campos-item"></div>
+    <label class="check-linha" id="item-estoque-box"><input type="checkbox" id="item-estoque" checked>
+      Saiu do estoque agora <span class="hint">(desmarque se a pessoa já tinha o item antes do estoque ser cadastrado)</span></label>
+    <div class="alerta" data-erro></div>
+    <footer><button type="button" class="btn btn-sec" data-fechar>Cancelar</button><button type="submit" class="btn btn-pri">Salvar</button></footer>
+  </form>
+</dialog>
+
+<!-- Troca -->
+<dialog class="dlg dlg-largo" id="dlg-troca">
+  <form method="dialog" class="dlg-form" id="form-troca" novalidate>
+    <header><h2>Registrar troca</h2><button type="button" class="gaveta-fechar" data-fechar>×</button></header>
+    <div class="troca-atual" id="troca-atual"></div>
+    <h3 class="g-titulo">1. Por que está sendo trocado?</h3>
+    <div class="motivos">
+      {% for g_id, g_rotulo in grupos_motivo %}
+      <fieldset class="motivo-grupo motivo-{{ g_id }}"><legend>{{ g_rotulo }}</legend>
+        {% for k, m in motivos.items() if m.grupo == g_id %}
+        <label class="motivo"><input type="radio" name="motivo" value="{{ k }}" data-peso="{{ m.peso }}">
+          <span><b>{{ m.rotulo }}</b><small>{{ m.ajuda }}</small>
+            <em class="{{ 'peso' if m.peso else 'sem-peso' }}">{{ ('−' ~ ('%g'|format(m.peso))|replace('.', ',') ~ ' na nota') if m.peso else 'Não afeta a nota' }}</em></span></label>
+        {% endfor %}
+      </fieldset>
+      {% endfor %}
+    </div>
+    <div class="grid">
+      <div class="c4"><label for="troca-descricao">O que aconteceu?</label>
+        <textarea id="troca-descricao" rows="2" maxlength="500" placeholder="Ex.: tela trincada após queda; bateria não segura carga; B.O. nº 1234/2026…"></textarea></div>
+      <div class="c2"><label for="troca-data">Data da troca</label><input id="troca-data" type="date"></div>
+    </div>
+    <p class="impacto" id="troca-impacto"></p>
+    <label for="troca-destino">O que acontece com o item antigo?</label>
+    <select id="troca-destino">{% for k, v in destinos_retorno.items() %}<option value="{{ k }}"{% if k == 'nenhum' %} selected{% endif %}>{{ v }}</option>{% endfor %}</select>
+    <h3 class="g-titulo">2. Item entregue no lugar</h3>
+    <div class="grid" id="campos-novo"></div>
+    <div class="alerta" data-erro></div>
+    <footer><button type="button" class="btn btn-sec" data-fechar>Cancelar</button><button type="submit" class="btn btn-pri">Registrar troca</button></footer>
+  </form>
+</dialog>
+
+<!-- Baixa -->
+<dialog class="dlg" id="dlg-baixa">
+  <form method="dialog" class="dlg-form" id="form-baixa" novalidate>
+    <header><h2>Dar baixa</h2><button type="button" class="gaveta-fechar" data-fechar>×</button></header>
+    <div class="troca-atual" id="baixa-atual"></div>
+    <div class="opcoes-tipo">
+      {% for k, v in baixas.items() %}
+      <label class="opcao-tipo"><input type="radio" name="baixa" value="{{ k }}"><span><b>{{ v }}</b>
+        <small>{{ "O item voltou para o estoque da empresa." if k == "devolvido" else "O item nunca esteve com este colaborador." }}</small></span></label>
+      {% endfor %}
+    </div>
+    <label for="baixa-obs" style="margin-top:14px">Descrição</label>
+    <textarea id="baixa-obs" rows="2" maxlength="300" placeholder="Ex.: devolvido no desligamento, conferido por…"></textarea>
+    <div id="baixa-destino-box" hidden>
+      <label for="baixa-destino" style="margin-top:14px">O que acontece com o item?</label>
+      <select id="baixa-destino">{% for k, v in destinos_retorno.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
+    </div>
+    <label class="check-linha" id="baixa-conservado-box" hidden><input type="checkbox" id="baixa-conservado">
+      Conferido: devolvido limpo, completo e sem avarias <b class="status-ok">(+{{ ('%g'|format(bonus.devolucao_conservada.pontos))|replace('.', ',') }} na nota)</b></label>
+    <p class="hint">Para trocar por outro equipamento use “Trocar”: assim o motivo entra na nota. A baixa só mexe na nota quando o item é devolvido bem conservado.</p>
+    <div class="alerta" data-erro></div>
+    <footer><button type="button" class="btn btn-sec" data-fechar>Cancelar</button><button type="submit" class="btn btn-pri">Dar baixa</button></footer>
+  </form>
+</dialog>
+
+<!-- Upgrade -->
+<dialog class="dlg dlg-largo" id="dlg-upgrade">
+  <form method="dialog" class="dlg-form" id="form-upgrade" novalidate>
+    <header><h2>Registrar upgrade</h2><button type="button" class="gaveta-fechar" data-fechar>×</button></header>
+    <div class="troca-atual" id="upgrade-atual"></div>
+    <h3 class="g-titulo">1. O que está recebendo upgrade?</h3>
+    <div class="opcoes-upgrade">
+      {% for k, u in upgrades.items() %}
+      <label class="opcao-tipo" data-componente="{{ 0 if u.tipo else 1 }}"><input type="radio" name="upgrade" value="{{ k }}">
+        <span><b>{{ u.icone }} {{ u.rotulo }}</b><small>{{ u.ajuda }}</small></span></label>
+      {% endfor %}
+    </div>
+    <p class="hint" id="upgrade-so-perif" hidden>Memória RAM, SSD e placa de vídeo são registrados no notebook ou desktop do colaborador.</p>
+
+    <h3 class="g-titulo">2. Por que está sendo feito?</h3>
+    <div class="motivos motivos-2">
+      {% for g_id, g_rotulo in grupos_upgrade %}
+      <fieldset class="motivo-grupo motivo-{{ g_id }}"><legend>{{ g_rotulo }}</legend>
+        {% for k, m in motivos_upgrade.items() if m.grupo == g_id %}
+        <label class="motivo"><input type="radio" name="motivo_upgrade" value="{{ k }}">
+          <span><b>{{ m.rotulo }}</b><small>{{ m.ajuda }}</small><em class="sem-peso">Não afeta a nota</em></span></label>
+        {% endfor %}
+      </fieldset>
+      {% endfor %}
+    </div>
+
+    <h3 class="g-titulo">3. Dados do upgrade <span id="upgrade-o-que"></span></h3>
+    <p class="hint" id="upgrade-escolha">Escolha acima o que está recebendo upgrade.</p>
+    <div class="grid up-bloco" data-up="ram" hidden>
+      <div class="c2"><label>Nova capacidade total</label>
+        <select data-c="capacidade"><option value="">Selecione…</option>{% for v in ram_capacidades %}<option>{{ v }}</option>{% endfor %}</select></div>
+      <div class="c2"><label>Tipo de memória</label>
+        <select data-c="tipo_memoria"><option value="">Selecione…</option>{% for v in ram_tipos %}<option>{{ v }}</option>{% endfor %}</select></div>
+      <div class="c2"><label>Antes <span class="opt">(opcional)</span></label><input data-c="anterior" maxlength="80" placeholder="Ex.: 8 GB DDR4"></div>
+      <div class="c3"><label>Marca/modelo do pente <span class="opt">(opcional)</span></label><input data-c="marca_modelo" list="dl-marcas-ram" autocomplete="off" maxlength="120" placeholder="Escolha da lista ou digite (ex.: Kingston Fury 2x8 GB)"></div>
+      <div class="c3"><label>Nº de série <span class="opt">(opcional)</span></label><input data-c="serie" maxlength="60"></div>
+    </div>
+    <div class="grid up-bloco" data-up="ssd" hidden>
+      <div class="c2"><label>Capacidade do novo SSD</label>
+        <select data-c="capacidade"><option value="">Selecione…</option>{% for v in ssd_capacidades %}<option>{{ v }}</option>{% endfor %}</select></div>
+      <div class="c2"><label>Interface <span class="opt">(opcional)</span></label>
+        <select data-c="interface"><option value="">Não sei</option>{% for v in ssd_interfaces %}<option>{{ v }}</option>{% endfor %}</select></div>
+      <div class="c2"><label>Antes <span class="opt">(opcional)</span></label><input data-c="anterior" maxlength="80" placeholder="Ex.: HD 500 GB"></div>
+      <div class="c3"><label>Marca/modelo <span class="opt">(opcional)</span></label><input data-c="marca_modelo" list="dl-marcas-ssd" autocomplete="off" maxlength="120" placeholder="Escolha da lista ou digite (ex.: Kingston NV2)"></div>
+      <div class="c3"><label>Nº de série <span class="opt">(opcional)</span></label><input data-c="serie" maxlength="60"></div>
+    </div>
+    <div class="grid up-bloco" data-up="gpu" hidden>
+      <div class="c3"><label>Marca/modelo da placa</label><input data-c="marca_modelo" list="dl-marcas-gpu" autocomplete="off" maxlength="120" placeholder="Escolha da lista ou digite (ex.: NVIDIA GeForce RTX 3050)"></div>
+      <div class="c3"><label>Memória da placa <span class="opt">(opcional)</span></label>
+        <select data-c="memoria"><option value="">Não sei</option>{% for v in gpu_memorias %}<option>{{ v }}</option>{% endfor %}</select></div>
+      <div class="c3"><label>Antes <span class="opt">(opcional)</span></label><input data-c="anterior" maxlength="80" placeholder="Ex.: vídeo integrado"></div>
+      <div class="c3"><label>Nº de série <span class="opt">(opcional)</span></label><input data-c="serie" maxlength="60"></div>
+    </div>
+    <div class="up-bloco" data-up="periferico" hidden>
+      <div id="up-substitui"></div>
+      <div class="grid" id="campos-up-novo"></div>
+    </div>
+    <div class="grid" style="margin-top:14px">
+      <div class="c4"><label for="upgrade-descricao">Detalhes <span class="opt">(opcional)</span></label>
+        <textarea id="upgrade-descricao" rows="2" maxlength="500" placeholder="Ex.: aprovado pelo gestor; chamado nº 1234…"></textarea></div>
+      <div class="c2"><label for="upgrade-data">Data do upgrade</label><input id="upgrade-data" type="date"></div>
+    </div>
+    <p class="hint">Upgrade não afeta a nota de cuidado.</p>
+    <div class="alerta" data-erro></div>
+    <footer><button type="button" class="btn btn-sec" data-fechar>Cancelar</button><button type="submit" class="btn btn-pri">Registrar upgrade</button></footer>
+  </form>
+</dialog>
+
+{% for k, marcas in marcas_componente.items() %}<datalist id="dl-marcas-{{ k }}">{% for m in marcas %}<option value="{{ m }}">{% endfor %}</datalist>{% endfor %}
+
+<!-- Anexar termo assinado fora do sistema -->
+<dialog class="dlg" id="dlg-anexar">
+  <form method="dialog" class="dlg-form" id="form-anexar" novalidate>
+    <header><h2 id="anexo-titulo">Anexar termo assinado</h2><button type="button" class="gaveta-fechar" data-fechar>×</button></header>
+    <p class="hint" id="anexo-explica">Para termos já assinados fora deste sistema (em papel ou em outra plataforma). O termo anexado passa a valer como <b>assinado</b>.</p>
+    <div class="anexo-vinculo" id="anexo-vinculo" hidden></div>
+    <div class="opcoes-tipo" id="anexo-tipos">
+      {% for k, v in tipos_termo.items() %}
+      <label class="opcao-tipo"><input type="radio" name="tipo_termo" value="{{ k }}"{{ " checked" if k == "entrega" }}><span><b>Termo de {{ v|lower }}</b>
+        <small>{{ "Itens entregues ao colaborador." if k == "entrega" else "Itens devolvidos pelo colaborador." }}</small></span></label>
+      {% endfor %}
+    </div>
+    <div class="grid" style="margin-top:14px">
+      <div class="c2"><label for="anexo-data">Assinado em</label><input id="anexo-data" type="date"></div>
+      <div class="c4"><label for="anexo-obs">Observação <span class="opt">(opcional)</span></label><input id="anexo-obs" maxlength="300" placeholder="Ex.: termo em papel, original no RH"></div>
+    </div>
+    <label class="soltar" id="anexo-soltar" style="margin-top:14px"><input type="file" id="anexo-arquivo" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" hidden>
+      <span class="soltar-icone">📎</span><span class="soltar-texto" id="anexo-nome">Clique para escolher o termo assinado (PDF, JPG ou PNG, até 15 MB)</span></label>
+    <div class="anexo-itens" id="anexo-itens"></div>
+    <div class="alerta" data-erro></div>
+    <footer><button type="button" class="btn btn-sec" data-fechar>Cancelar</button><button type="submit" class="btn btn-pri">Anexar termo</button></footer>
+  </form>
+</dialog>
+
+<!-- Ponto positivo -->
+<dialog class="dlg dlg-largo" id="dlg-bonus">
+  <form method="dialog" class="dlg-form" id="form-bonus" novalidate>
+    <header><h2>Registrar ponto positivo</h2><button type="button" class="gaveta-fechar" data-fechar>×</button></header>
+    <p class="hint">Faz a nota de cuidado subir: recupera pontos perdidos (a nota nunca passa de 10). Vale por 12 meses.</p>
+    <div class="opcoes-bonus">
+      {% for k, b in bonus.items() %}
+      <label class="motivo"><input type="radio" name="bonus" value="{{ k }}" data-pontos="{{ b.pontos }}">
+        <span><b>{{ b.rotulo }}</b><small>{{ b.ajuda }}</small>
+          <em class="sem-peso">+{{ ('%g'|format(b.pontos))|replace('.', ',') }} na nota · até {{ b.limite_ano }} por ano</em></span></label>
+      {% endfor %}
+    </div>
+    <div class="grid" style="margin-top:14px">
+      <div class="c4"><label for="bonus-descricao">O que foi constatado?</label>
+        <textarea id="bonus-descricao" rows="2" maxlength="300" placeholder="Ex.: vistoria de outubro: notebook limpo, sem riscos, carregador original…"></textarea></div>
+      <div class="c2"><label for="bonus-data">Data</label><input id="bonus-data" type="date"></div>
+    </div>
+    <p class="impacto" id="bonus-impacto"></p>
+    <div class="alerta" data-erro></div>
+    <footer><button type="button" class="btn btn-sec" data-fechar>Cancelar</button><button type="submit" class="btn btn-pri">Registrar</button></footer>
+  </form>
+</dialog>
+
+<!-- Troca de pilhas -->
+<dialog class="dlg" id="dlg-pilhas">
+  <form method="dialog" class="dlg-form" id="form-pilhas" novalidate>
+    <header><h2>Registrar troca de pilhas</h2><button type="button" class="gaveta-fechar" data-fechar>×</button></header>
+    <p class="hint" id="pilhas-quem"></p>
+    <div class="opcoes-tipo">
+      {% for k, v in tipos_pilha.items() %}
+      <label class="opcao-tipo"><input type="radio" name="tipo_pilha" value="{{ k }}"><span><b>🔋 {{ v }}</b>
+        <small>{{ "A pilha normal, a mais usada (tamanho médio)." if k == "AA" else "Mais fina e menor que a AA." }}</small></span></label>
+      {% endfor %}
+    </div>
+    <div class="grid" style="margin-top:14px">
+      <div class="c2"><label for="pilhas-qtd">Quantidade</label><input id="pilhas-qtd" type="number" min="1" max="{{ max_pilhas }}" value="2" inputmode="numeric"></div>
+      <div class="c2"><label for="pilhas-data">Data da troca</label><input id="pilhas-data" type="date"></div>
+      <div class="c2"><label for="pilhas-equip">Equipamento <span class="opt">(opcional)</span></label><select id="pilhas-equip"></select></div>
+      <div class="c6 pilhas-outro" hidden><label for="pilhas-equip-outro">Qual equipamento?</label><input id="pilhas-equip-outro" maxlength="160" placeholder="Ex.: controle do projetor da sala 2"></div>
+      <div class="c6"><label for="pilhas-obs">Observação <span class="opt">(opcional)</span></label><input id="pilhas-obs" maxlength="300" placeholder="Ex.: mouse parou de funcionar; chamado nº 1234"></div>
+    </div>
+    <p class="hint">Só fica registrado no histórico: não afeta a nota de cuidado.</p>
+    <div class="alerta" data-erro></div>
+    <footer><button type="button" class="btn btn-sec" data-fechar>Cancelar</button><button type="submit" class="btn btn-pri">Registrar</button></footer>
+  </form>
+</dialog>
+
+<!-- Desconsiderar termo anexado / cancelar ponto positivo -->
+<dialog class="dlg" id="dlg-motivo">
+  <form method="dialog" class="dlg-form" id="form-motivo" novalidate>
+    <header><h2 id="motivo-titulo"></h2><button type="button" class="gaveta-fechar" data-fechar>×</button></header>
+    <p class="hint" id="motivo-qual"></p>
+    <label for="motivo-texto">Por quê?</label>
+    <textarea id="motivo-texto" rows="2" maxlength="300"></textarea>
+    <p class="hint" id="motivo-aviso"></p>
+    <div class="alerta" data-erro></div>
+    <footer><button type="button" class="btn btn-sec" data-fechar>Cancelar</button><button type="submit" class="btn btn-pri" id="motivo-ok"></button></footer>
+  </form>
+</dialog>
+
+<!-- Importar planilha -->
+<dialog class="dlg dlg-largo" id="dlg-importar">
+  <form method="dialog" class="dlg-form" id="form-importar" novalidate>
+    <header><h2>Importar planilha</h2><button type="button" class="gaveta-fechar" data-fechar>×</button></header>
+    <ol class="passos-import">
+      <li>Baixe o <a href="{{ url_for('inventario_modelo') }}">modelo de planilha (.csv)</a> e copie os dados da planilha atual para ele. Uma linha por item; o colaborador é encontrado pelo e-mail do Microsoft 365.</li>
+      <li>No Excel, salve como <b>CSV</b> e envie abaixo. O sistema <b>só confere</b>: nada é gravado ainda.</li>
+      <li>Revise linha a linha e confirme. Só as linhas sem erro entram; as com erro você corrige e envia de novo.</li>
+    </ol>
+    <label class="soltar" id="imp-soltar"><input type="file" id="imp-arquivo" accept=".csv,text/csv" hidden>
+      <span class="soltar-icone">📄</span><span class="soltar-texto" id="imp-nome">Clique para escolher a planilha .csv</span></label>
+    <div id="imp-resultado"></div>
+    <div class="alerta" data-erro></div>
+    <footer><button type="button" class="btn btn-sec" data-fechar>Fechar</button>
+      <button type="button" class="btn btn-sec" id="imp-conferir">Conferir planilha</button>
+      <button type="button" class="btn btn-pri" id="imp-confirmar" hidden>Confirmar importação</button></footer>
+  </form>
+</dialog>
+
+<!-- Modelos de ativos e acessórios -->
+<dialog class="dlg dlg-largo" id="dlg-modelos">
+  <form method="dialog" class="dlg-form" id="form-modelos" novalidate>
+    <header><h2>Modelos de ativos e acessórios</h2><button type="button" class="gaveta-fechar" data-fechar>×</button></header>
+    <p class="hint">Quando a empresa passar a usar um novo modelo (mouse, teclado, monitor, notebook…), cadastre aqui.
+      Ele passa a aparecer na lista de Marca/Modelo do controle de ativos e do termo de entrega.</p>
+    <div class="grid">
+      <div class="c2"><label for="mod-tipo">Tipo</label>
+        <select id="mod-tipo"><option value="">Selecione…</option>
+          <optgroup label="Ativos">{% for t in tipos_cadastro if t in tipos_ativo %}<option>{{ t }}</option>{% endfor %}</optgroup>
+          <optgroup label="Acessórios">{% for t in tipos_cadastro if t not in tipos_ativo %}<option>{{ t }}</option>{% endfor %}</optgroup>
+        </select></div>
+      <div class="c3"><label for="mod-nome">Marca e modelo</label><input id="mod-nome" maxlength="120" autocomplete="off" placeholder="Ex.: LOGITECH M190"></div>
+      <div class="c1"><label>&nbsp;</label><button type="button" class="btn btn-pri" id="mod-incluir" style="width:100%">Incluir</button></div>
+    </div>
+    <p class="hint">Padrão aplicado automaticamente ao salvar: <b>MARCA em maiúsculas</b>, nome do modelo com inicial maiúscula e
+      códigos em maiúsculas (ex.: <i>dell inspiron 15 3530</i> → <b>DELL Inspiron 15 3530</b>).
+      Monitor: <b>MARCA TAMANHO" MODELO</b> (ex.: <i>aoc 21.5 pol 22b35hm23/57</i> → <b>AOC 21,5" 22B35HM23/57</b>).</p>
+    <p class="hint mod-salvo" id="mod-salvo" role="status"></p>
+    <div class="alerta" data-erro></div>
+    <div id="mod-lista" class="mod-lista"></div>
+    <footer><button type="button" class="btn btn-sec" data-fechar>Fechar</button></footer>
+  </form>
+</dialog>
+
+<template id="tpl-campos-item">
+  <div class="c3"><label>Tipo</label>
+    <select name="tipo" required><option value="">Selecione…</option>
+      <optgroup label="Ativos">{% for t in tipos_ativo %}<option>{{ t }}</option>{% endfor %}</optgroup>
+      <optgroup label="Acessórios">{% for a in acessorios %}<option>{{ a }}</option>{% endfor %}</optgroup>
+    </select></div>
+  <div class="c3 so-outro" hidden><label>Qual acessório?</label><input name="descricao" maxlength="80" placeholder="Ex.: Webcam"></div>
+  <div class="c3"><label>Marca/Modelo <span class="opt so-acess">(opcional)</span></label><input name="marca_modelo" maxlength="120" autocomplete="off" placeholder="Escolha da lista ou digite"></div>
+  <div class="c3"><label>Patrimônio/série <span class="opt">(opcional)</span></label><input name="patrimonio" maxlength="60" autocomplete="off"></div>
+  <div class="c3"><label>Estado de conservação</label>
+    <select name="estado" required><option value="">Selecione…</option>{% for e in estados %}<option>{{ e }}</option>{% endfor %}</select></div>
+  <div class="c1 so-acess-campo"><label>Qtd.</label><input name="quantidade" type="number" min="1" max="99" value="1" inputmode="numeric"></div>
+  <div class="c2"><label>Em posse desde <span class="opt">(opcional)</span></label><input name="desde" type="date"></div>
+  <div class="c6"><label>Observação <span class="opt">(opcional)</span></label><input name="obs" maxlength="200" placeholder="Ex.: tela com risco leve; carregador original"></div>
+</template>
+
+<script id="dados-controle" type="application/json">{{ {"tipos_ativo": tipos_ativo, "faixas": faixas, "peso_reincidencia": peso_reincidencia,
+  "upgrades": upgrades, "computadores": computadores, "usam_pilha": usam_pilha}|tojson }}</script>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/controle.js') }}"></script>
+{% endblock %}

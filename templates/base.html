@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block titulo %}Termo de Entrega de Ativos{% endblock %} · Empresa</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/fontes.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/site.css') }}">
+</head>
+<body>
+<header class="site-header">
+  <div class="container">
+    <a class="brand" href="{{ url_for('index') }}">
+      <span>Entrega de Ativos<small>Termo de responsabilidade</small></span>
+    </a>
+    {% if usuario %}
+    <nav class="nav">
+      <a href="{{ url_for('index') }}" class="{{ 'ativo' if pagina == 'novo' }}">Novo termo</a>
+      <a href="{{ url_for('termos') }}" class="{{ 'ativo' if pagina == 'termos' }}">Termos gerados</a>
+      <a href="{{ url_for('pagina_comparar') }}" class="{{ 'ativo' if pagina == 'comparar' }}">Comparar termos</a>
+      <a href="{{ url_for('controle_ativos') }}" class="{{ 'ativo' if pagina == 'controle' }}">Controle de ativos</a>
+      <a href="{{ url_for('pagina_estoque') }}" class="{{ 'ativo' if pagina == 'estoque' }}">Estoque{% if estoque_alertas %} <span class="nav-selo" title="{{ estoque_alertas }} item(ns) abaixo do ideal">{{ estoque_alertas }}</span>{% endif %}</a>
+      {% if usuario.le_auditoria %}<a href="{{ url_for('pagina_auditoria') }}" class="{{ 'ativo' if pagina == 'auditoria' }}">Auditoria</a>{% endif %}
+    </nav>
+    <details class="sessao menu-conta" id="menu-conta">
+      <summary title="{{ usuario.email }}" class="{{ 'ativo' if pagina in ('conta', 'usuarios') }}"><b class="menu-conta-ico" aria-hidden="true">👤</b><span>{{ usuario.nome.split()[0] }}</span> <small aria-hidden="true">▾</small></summary>
+      <div class="menu-conta-lista">
+        <div class="menu-conta-quem"><b>{{ usuario.nome }}</b><small>{{ usuario.email }}{% if usuario.admin %} · Administrador{% endif %}</small></div>
+        <a href="{{ url_for('minha_conta') }}">Minha conta e senha</a>
+        {% if usuario.admin %}<a href="{{ url_for('pagina_usuarios') }}">Usuários e acessos</a>{% endif %}
+        <form method="post" action="{{ url_for('sair') }}"><button type="submit">Sair</button></form>
+      </div>
+    </details>
+    {% endif %}
+  </div>
+  <div class="faixa"></div>
+</header>
+{% if segredo_vence_em is not none %}
+<div class="container"><p class="alerta visivel aviso-segredo" role="alert">
+  {% if segredo_vence_em < 0 %}O segredo do aplicativo no Microsoft 365 venceu: os códigos de login e a busca de colaboradores param de funcionar.
+  {% else %}O segredo do aplicativo no Microsoft 365 vence em {{ segredo_vence_em }} dia(s).{% endif %}
+  Gere um novo em Entra ID → Registros de aplicativo → Certificados e segredos e atualize <code>GRAPH_CLIENT_SECRET</code> e <code>GRAPH_SECRET_VENCE</code> no <code>.env</code>.
+</p></div>
+{% endif %}
+
+<main>
+  {% block conteudo %}{% endblock %}
+</main>
+
+<footer class="site-footer">
+  <div class="container">
+    <p>Sistema de Termos de Entrega de Ativos</p>
+  </div>
+</footer>
+{% if ia %}
+<button type="button" class="ia-balao" id="ia-abrir" aria-controls="ia-painel" aria-expanded="false" title="Dúvidas sobre esta tela">
+  <span aria-hidden="true">💬</span><span class="ia-balao-txt">Dúvidas?</span>
+</button>
+<section class="ia-painel" id="ia-painel" role="dialog" aria-label="Assistente de IA" hidden
+         data-tela="{{ ia.tela }}" data-ref="{{ ia.ref }}">
+  <div class="ia-topo">
+    <div><b>Assistente</b><small>IA · pode errar, confira as respostas</small></div>
+    <button type="button" class="ia-acao" id="ia-limpar" title="Nova conversa">↺</button>
+    <button type="button" class="ia-acao" id="ia-fechar" title="Fechar">×</button>
+  </div>
+  <div class="ia-msgs" id="ia-msgs" aria-live="polite">
+    <div class="ia-msg ia-assistente">{{ ia.boas_vindas }}</div>
+  </div>
+  <div class="ia-sugestoes" id="ia-sugestoes">
+    {% for s in ia.sugestoes %}<button type="button">{{ s }}</button>{% endfor %}
+  </div>
+  <form class="ia-form" id="ia-form">
+    <textarea id="ia-texto" rows="1" maxlength="2000" placeholder="Escreva sua dúvida…" aria-label="Sua pergunta"></textarea>
+    <button type="submit" class="btn btn-pri" id="ia-enviar">Enviar</button>
+  </form>
+</section>
+{% endif %}
+{% if usuario %}<script nonce="{{ nonce }}">
+  // menu da conta: fecha ao clicar fora ou com Esc
+  (() => {
+    const m = document.getElementById("menu-conta");
+    document.addEventListener("click", e => { if (m.open && !m.contains(e.target)) m.open = false; });
+    document.addEventListener("keydown", e => { if (e.key === "Escape") m.open = false; });
+  })();
+</script>{% endif %}
+{% block scripts %}{% endblock %}
+{% if ia %}<script src="{{ url_for('static', filename='js/assistente.js') }}"></script>{% endif %}
+</body>
+</html>

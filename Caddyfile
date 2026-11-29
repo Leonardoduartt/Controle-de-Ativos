@@ -1,0 +1,25 @@
+# HTTPS interno: o Caddy cria a própria autoridade certificadora (válida por 10 anos) e renova os
+# certificados sozinho, sem internet e sem mexer no DNS público. O certificado raiz dela é instalado
+# uma vez nos computadores do time (veja SERVIDOR.md, etapa 8).
+#
+# Sem diretiva "log": o Caddy não grava log de acesso (as URLs do webhook e dos links de senha levam segredo).
+{
+	local_certs
+}
+
+{$SITE_ENDERECO} {
+	encode gzip
+	# o app aceita até 80 MB (fotos no JSON do termo); acima disso o Caddy recusa sem nem repassar (413)
+	request_body {
+		max_size 85MB
+	}
+	header {
+		# o navegador passa a usar só HTTPS neste endereço (ignorado quando se acessa pelo IP)
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		-Server
+	}
+	# repassa X-Forwarded-For/Proto/Host com o IP real do usuário. O Caddy NÃO confia nesses cabeçalhos vindos de
+	# fora (não há trusted_proxies): quem os envia não consegue se passar por outro IP. O app só confia no Caddy.
+	reverse_proxy termos:5000
+}

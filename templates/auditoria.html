@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+{% block titulo %}Auditoria{% endblock %}
+
+{% block conteudo %}
+<div class="container container-largo auditoria">
+  <div class="page-head page-head-acoes">
+    <div>
+      <h1>Auditoria geral</h1>
+      <p>Tudo o que acontece no sistema: logins e tentativas, termos, assinaturas, Controle de ativos, estoque, exclusões, PDFs abertos e planilhas exportadas. Os registros não podem ser editados nem apagados, e cada um é encadeado ao anterior.</p>
+    </div>
+    <div class="acoes-topo">
+      <a class="btn btn-sec btn-peq" id="link-csv" href="{{ url_for('auditoria_exportar') }}">⇩ Exportar CSV (filtros atuais)</a>
+      <a class="btn btn-sec btn-peq" href="{{ url_for('auditoria_pacote') }}" title="Arquivos originais, selos, manifesto SHA-256 e programa de verificação">🗂 Pacote de evidências</a>
+    </div>
+  </div>
+
+  {# ---------- Integridade #}
+  <section class="card aud-integridade {{ 'aud-ok' if integridade.ok else 'aud-quebrada' }}" id="integridade">
+    <div class="aud-int-topo">
+      <div class="aud-int-icone" aria-hidden="true">{{ '🔒' if integridade.ok else '⚠️' }}</div>
+      <div class="aud-int-texto">
+        <h2 id="int-titulo">{% if integridade.ok %}Integridade conferida{% else %}Atenção: o arquivo da auditoria foi alterado por fora do sistema{% endif %}</h2>
+        <p id="int-frase">{% if integridade.ok %}{{ integridade.total }} registro(s) em sequência, sem alterações.{% else %}A sequência quebra no registro nº {{ integridade.quebra_em }}: {{ integridade.motivo }}. Compare com o último selo recebido por e-mail e acione o time de tecnologia.{% endif %}</p>
+      </div>
+      <div class="aud-int-acoes">
+        <button type="button" class="btn btn-sec btn-peq" id="btn-verificar">Verificar agora</button>
+        <button type="button" class="btn btn-sec btn-peq" id="btn-selar" title="Grava o número e o hash do último registro (e manda por e-mail, se configurado)">Emitir selo</button>
+      </div>
+    </div>
+    <dl class="aud-int-dados">
+      <div><dt>Registros</dt><dd id="int-total">{{ integridade.total }}</dd></div>
+      <div><dt>Desde</dt><dd id="int-desde">{{ integridade.primeiro_em_br or '—' }}</dd></div>
+      <div><dt>Último registro</dt><dd id="int-ultimo">{{ integridade.ultimo_em_br or '—' }}</dd></div>
+      <div><dt>Hash do último</dt><dd><code id="int-hash" title="{{ integridade.ultimo_hash }}">{{ integridade.ultimo_hash[:16] or '—' }}…</code></dd></div>
+      <div><dt>Último selo</dt><dd id="int-selo">{% if integridade.ultimo_selo_seq %}nº {{ integridade.ultimo_selo.n }} · registro {{ integridade.ultimo_selo_seq }} · {{ integridade.ultimo_selo_br }}{% else %}nenhum ainda{% endif %}</dd></div>
+      <div><dt>Arquivos</dt><dd id="int-arquivos">{{ integridade.arquivos }} · {{ integridade.tamanho_mb }} MB</dd></div>
+    </dl>
+    <p class="hint aud-politica">
+      Política: registros só são acrescentados, nunca editados ou apagados · guarda mínima de {{ retencao_anos }} anos (entram no backup diário da pasta <code>saida/</code>) ·
+      selo diário automático às 00:05{% if integridade.selo_por_email %} com cópia por e-mail{% else %} (configure <code>AUDITORIA_SELO_EMAILS</code> para receber a cópia por e-mail){% endif %} ·
+      CPF mascarado; senhas, códigos e fotos nunca entram no log · acesso restrito a {% if restrita %}<code>AUDITORIA_LEITORES</code>{% else %}administradores (defina <code>AUDITORIA_LEITORES</code> para escolher quem vê){% endif %}.
+    </p>
+    <div class="alerta" id="int-erro" role="alert"></div>
+  </section>
+
+  {# ---------- Filtros #}
+  <section class="card aud-filtros-card">
+    <form class="aud-filtros" id="filtros" autocomplete="off">
+      <div class="aud-periodos" role="group" aria-label="Período">
+        <button type="button" data-dias="0">Hoje</button>
+        <button type="button" data-dias="7">7 dias</button>
+        <button type="button" data-dias="30" class="ativo">30 dias</button>
+        <button type="button" data-dias="90">90 dias</button>
+        <button type="button" data-dias="365">12 meses</button>
+        <button type="button" data-dias="">Tudo</button>
+      </div>
+      <label class="aud-campo">De<input type="date" name="de"></label>
+      <label class="aud-campo">Até<input type="date" name="ate"></label>
+      <label class="aud-campo">Categoria
+        <select name="categoria"><option value="">Todas</option>{% for k, v in categorias.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
+      <label class="aud-campo">Pessoa
+        <select name="usuario" id="f-usuario"><option value="">Todas</option></select></label>
+      <label class="aud-campo">Resultado
+        <select name="resultado"><option value="">Todos</option><option value="problema">Falha ou negado</option>{% for k, v in resultados.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
+      <label class="aud-campo">Criticidade
+        <select name="criticidade"><option value="">Todas</option>{% for k, v in criticidades.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
+      <label class="aud-campo aud-busca">Buscar
+        <input type="search" name="q" placeholder="Colaborador, motivo, IP, patrimônio, nº do registro…"></label>
+      <button type="button" class="btn btn-sec btn-peq" id="btn-limpar">Limpar filtros</button>
+    </form>
+  </section>
+
+  {# ---------- Indicadores do período #}
+  <section class="kpis aud-kpis" id="kpis" aria-label="Resumo do período">
+    <button type="button" class="kpi" data-atalho=""><span class="kpi-n" id="k-total">–</span><span class="kpi-r">Eventos no período</span></button>
+    <button type="button" class="kpi" data-atalho="usuarios"><span class="kpi-n" id="k-usuarios">–</span><span class="kpi-r">Pessoas ativas</span></button>
+    <button type="button" class="kpi" data-atalho="logins"><span class="kpi-n" id="k-logins">–</span><span class="kpi-r">Logins <small id="k-logins-rec"></small></span></button>
+    <button type="button" class="kpi kpi-atencao" data-atalho="falhas"><span class="kpi-n" id="k-falhas">–</span><span class="kpi-r">Falhas e acessos negados</span></button>
+    <button type="button" class="kpi kpi-pendente" data-atalho="criticos"><span class="kpi-n" id="k-criticos">–</span><span class="kpi-r">Eventos críticos</span></button>
+  </section>
+
+  <section class="aud-graficos">
+    <div class="card"><h2>Atividade por dia</h2><div class="aud-dias" id="g-dias"></div></div>
+    <div class="card"><h2>Por categoria</h2><div class="barras" id="g-categorias"></div></div>
+    <div class="card"><h2>Por pessoa</h2><div class="barras" id="g-usuarios"></div></div>
+  </section>
+
+  {# ---------- Registros #}
+  <section class="card">
+    <div class="aud-lista-topo">
+      <h2>Registros</h2>
+      <span class="hint" id="contagem"></span>
+    </div>
+    <div class="alerta" id="erro-lista" role="alert"></div>
+    <div class="tabela-wrap">
+      <table class="aud-tabela">
+        <thead><tr><th>Nº</th><th>Quando</th><th>Categoria</th><th>Ação</th><th>Resultado</th><th>Quem</th><th>Alvo e detalhes</th><th>Origem</th><th></th></tr></thead>
+        <tbody id="corpo"><tr><td colspan="9" class="hint">Carregando…</td></tr></tbody>
+      </table>
+    </div>
+    <div class="aud-paginas">
+      <button type="button" class="btn btn-sec btn-peq" id="pg-ant">← Anteriores</button>
+      <span class="hint" id="pg-info"></span>
+      <button type="button" class="btn btn-sec btn-peq" id="pg-prox">Próximos →</button>
+    </div>
+  </section>
+</div>
+
+<dialog class="dlg dlg-largo" id="dlg-registro">
+  <form method="dialog" class="dlg-form">
+    <header><h2 id="reg-titulo">Registro</h2><button type="button" class="gaveta-fechar" data-fechar aria-label="Fechar">×</button></header>
+    <dl class="aud-reg" id="reg-dados"></dl>
+    <h3 class="aud-reg-sub">Detalhes gravados</h3>
+    <pre class="aud-json" id="reg-detalhes"></pre>
+    <h3 class="aud-reg-sub">Prova de integridade</h3>
+    <dl class="aud-reg" id="reg-prova"></dl>
+    <footer><button type="button" class="btn btn-sec" data-fechar>Fechar</button></footer>
+  </form>
+</dialog>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/auditoria.js') }}"></script>
+{% endblock %}

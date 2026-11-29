@@ -1,0 +1,30 @@
+#!/bin/sh
+# Pre-commit: barra o commit se houver chave em claro ou arquivo proibido (.env, secrets/, saida/...) no índice.
+# Ligar uma vez por clone:   git config core.hooksPath .githooks
+#
+#   1) procurar_segredos.py --staged   (sempre; Python puro, regras do projeto)
+#   2) gitleaks (regras gerais; .gitleaks.toml): binário "gitleaks" no PATH ou, sem ele, a imagem Docker
+#      fixada por digest. Sem nenhum dos dois, avisa e segue só com o passo 1.
+# Pular (só se tiver certeza absoluta):  git commit --no-verify
+set -e
+cd "$(git rev-parse --show-toplevel)"
+
+PY=""
+for c in .venv/Scripts/python.exe .venv/bin/python python3 python; do
+    if command -v "$c" >/dev/null 2>&1 || [ -x "$c" ]; then PY="$c"; break; fi
+done
+[ -n "$PY" ] || { echo "pre-commit: Python não encontrado; não dá para conferir segredos." >&2; exit 1; }
+"$PY" procurar_segredos.py --staged
+
+GITLEAKS_IMAGEM="zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f"
+if command -v gitleaks >/dev/null 2>&1; then
+    gitleaks git --pre-commit --staged --config .gitleaks.toml --redact --no-banner .
+elif command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+    raiz="$(pwd -W 2>/dev/null || pwd)"   # Git Bash no Windows: caminho C:/... para o Docker
+    MSYS_NO_PATHCONV=1 docker run --rm \
+        -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*' \
+        -v "$raiz:/repo:ro" "$GITLEAKS_IMAGEM" \
+        git --pre-commit --staged --config /repo/.gitleaks.toml --redact --no-banner /repo
+else
+    echo "pre-commit: AVISO: gitleaks não disponível (nem binário nem Docker); conferido só pelo procurar_segredos.py." >&2
+fi

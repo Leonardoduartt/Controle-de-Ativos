@@ -1,0 +1,23 @@
+# Senhas, chaves e dados de colaboradores nunca vão para o repositório
+.env
+.env.*
+!.env.example
+secrets/
+chave_sessao
+**/chave_sessao
+saida/*
+!saida/.gitkeep
+# cópias de saida/ (ex.: saida.antes-da-restauracao-AAAAMMDD) e backups
+saida.*/
+saida-*/
+*.age
+*.sha256
+backup-destinatarios*.txt
+.venv/
+__pycache__/
+*.pyc
+# Arquivos da empresa que não vão para o repositório público
+modelo/*.docx
+static/img/
+documentacao/
+*.pdf

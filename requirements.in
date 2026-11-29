@@ -1,0 +1,11 @@
+# Dependências diretas (o que o código importa). NÃO instale a partir daqui: o requirements.txt tem as
+# versões exatas e os hashes, gerados com
+#   uv pip compile requirements.in --universal --python-version 3.11 --generate-hashes -o requirements.txt
+# (--universal: o mesmo arquivo serve no Windows, Python 3.11 da versão portátil, e no Linux do Docker.)
+# Para atualizar: ajuste aqui, gere de novo e rode ./verificar_dependencias.sh e os testes.
+flask>=3.1
+python-docx>=1.2
+tzdata>=2026.1
+waitress>=3.0.2
+# 6.21.4 corrige 7 CVEs da 6.21.2 (comparativo e anexos leem PDFs enviados pelo usuário)
+pypdf>=6.21.4,<7  # 7.x é versão major nova: subir só depois de testar o comparativo

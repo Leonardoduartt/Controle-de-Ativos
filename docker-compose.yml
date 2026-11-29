@@ -1,0 +1,138 @@
+# Servidor interno: o time acessa https://termos.interno.empresa.com.br (ou https://IP-DO-SERVIDOR)
+# e vê os mesmos termos, que ficam na pasta saida/ do servidor. Passo a passo em SERVIDOR.md.
+#
+#   Subir / atualizar:  ./atualizar.sh   (confere permissões de saida/ e secrets/ antes de subir)
+#   Ver logs:           docker compose logs -f
+#   Parar:              docker compose down
+services:
+  termos:
+    build: .
+    image: termo-ativos:latest
+    container_name: termo-ativos
+    restart: unless-stopped
+    # sem root: usuário de sistema "termo-ativos" do servidor, sem shell, dono de saida/ e secrets/
+    # (o atualizar.sh grava APP_UID/APP_GID no .env; 10001 = usuário "app" da imagem)
+    user: "${APP_UID:-10001}:${APP_GID:-10001}"
+    # nenhum privilégio extra: sem capabilities do Linux e sem como ganhar root dentro do container
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    # Sistema de arquivos da imagem só leitura: quem invadir o app não troca código nem instala nada.
+    # Só aceitam gravação o volume saida/ (abaixo) e o /tmp em memória:
+    #   - HOME=/tmp (Dockerfile): perfil temporário do LibreOffice (gerador.docx_para_pdf) e cache de fontes;
+    #   - tempfile do Python: pasta da prévia (/api/previa) e da geração do termo antes de ir para saida/.
+    # Como testar depois de ./atualizar.sh: gere uma PRÉVIA e depois um TERMO pela tela "Novo termo" e abra o PDF;
+    # se falhar, "docker compose logs termos" mostra o erro (ex.: "Read-only file system" = falta um tmpfs aqui).
+    read_only: true
+    tmpfs:
+      # 512 MB em RAM (conta no mem_limit abaixo); mode 1777 porque o uid vem do .env (APP_UID)
+      - /tmp:rw,nosuid,nodev,size=512m,mode=1777
+    # Limites conservadores (um servidor pequeno, poucos usuários): um termo usa ~300 MB no pico (LibreOffice).
+    #   mem_limit/memswap_limit: 1,5 GB de RAM, sem swap extra; acima disso o kernel encerra o processo e o
+    #                            Docker reinicia o container (restart: unless-stopped).
+    #   cpus: até 2 núcleos (a conversão para PDF é o pico); o resto do servidor continua respondendo.
+    #   pids_limit: 512 processos/threads (Waitress + LibreOffice usam algumas dezenas); trava fork bomb.
+    # Se o servidor for maior ou o uso crescer, ajuste aqui e rode ./atualizar.sh.
+    mem_limit: 1536m
+    memswap_limit: 1536m
+    cpus: 2.0
+    pids_limit: 512
+    # sem "ports": a aplicação só é acessível pelo Caddy (o Docker publicaria a porta passando por cima do firewall)
+    expose:
+      - "5000"
+    # configuração NÃO sensível; as chaves ficam em secrets/ (abaixo), fora do .env e fora da imagem
+    env_file: .env
+    environment:
+      # sobrepõe o HOST=127.0.0.1 do .env: dentro do container o app precisa ouvir em todas as interfaces
+      HOST: 0.0.0.0
+      PORT: "5000"
+      TZ: America/Sao_Paulo
+      # com read_only o Python não consegue gravar __pycache__ em /app: nem tenta
+      PYTHONDONTWRITEBYTECODE: "1"
+      # produção: recusa subir sem SECRET_KEY forte, com segredo exposto ou cookie sem Secure
+      MODO_PRODUCAO: "${MODO_PRODUCAO:-true}"
+      # o site só é servido por HTTPS (Caddy): o cookie de sessão sempre leva Secure
+      COOKIE_SEGURO: "true"
+      # só o Caddy (IP fixo na rede "interna", abaixo) pode informar o IP real e o https do usuário
+      TRUSTED_PROXY: 172.31.250.10
+      # NOME_FILE: o app lê a chave do arquivo montado pelo Docker (veja segredos.py e SERVIDOR.md)
+      SECRET_KEY_FILE: /run/secrets/secret_key
+      GRAPH_CLIENT_SECRET_FILE: /run/secrets/graph_client_secret
+      GROQ_API_KEY_FILE: /run/secrets/groq_api_key
+      D4SIGN_TOKEN_API_FILE: /run/secrets/d4sign_token_api
+      D4SIGN_CRYPT_KEY_FILE: /run/secrets/d4sign_crypt_key
+      D4SIGN_HMAC_SECRET_FILE: /run/secrets/d4sign_hmac_secret
+      D4SIGN_WEBHOOK_SEGREDO_FILE: /run/secrets/d4sign_webhook_segredo
+    secrets:
+      - secret_key
+      - graph_client_secret
+      - groq_api_key
+      - d4sign_token_api
+      - d4sign_crypt_key
+      - d4sign_hmac_secret
+      - d4sign_webhook_segredo
+    networks:
+      - interna
+    volumes:
+      # PDFs, registros .json, comparativos e senhas: sobrevivem a atualizações e entram no backup
+      - ./saida:/app/saida
+    healthcheck:
+      # /static não pede login
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/static/css/site.css', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
+  # HTTPS na rede interna, com certificado da autoridade própria do Caddy (instalada uma vez em cada PC)
+  caddy:
+    # versão fixada por tag e digest (2.11.9 = estável atual). Para atualizar: troque os dois e rode ./atualizar.sh
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    container_name: termo-ativos-caddy
+    restart: unless-stopped
+    depends_on:
+      - termos
+    ports:
+      - "80:80"    # só redireciona para HTTPS
+      - "443:443"
+    environment:
+      # nome(s) e/ou IP pelo qual o time acessa, separados por vírgula (definido no .env)
+      SITE_ENDERECO: ${SITE_ENDERECO:?defina SITE_ENDERECO no .env}
+    networks:
+      interna:
+        ipv4_address: 172.31.250.10   # = TRUSTED_PROXY do serviço termos
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data      # autoridade certificadora e certificados: não apague
+      - caddy_config:/config
+
+# Rede só dos dois containers, com faixa fixa para o IP do Caddy não mudar a cada subida.
+# Se 172.31.250.0/24 já for usada na rede da empresa, troque aqui, no ipv4_address e no TRUSTED_PROXY.
+networks:
+  interna:
+    ipam:
+      config:
+        - subnet: 172.31.250.0/24
+
+volumes:
+  caddy_data:
+  caddy_config:
+
+# Um arquivo por chave em ./secrets (pasta 700, arquivos 600, dono = usuário que roda ./atualizar.sh).
+# Arquivo vazio = chave não usada. Criados por: python3 migrar_segredos.py (veja SERVIDOR.md).
+secrets:
+  secret_key:
+    file: ./secrets/secret_key
+  graph_client_secret:
+    file: ./secrets/graph_client_secret
+  groq_api_key:
+    file: ./secrets/groq_api_key
+  d4sign_token_api:
+    file: ./secrets/d4sign_token_api
+  d4sign_crypt_key:
+    file: ./secrets/d4sign_crypt_key
+  d4sign_hmac_secret:
+    file: ./secrets/d4sign_hmac_secret
+  d4sign_webhook_segredo:
+    file: ./secrets/d4sign_webhook_segredo

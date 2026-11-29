@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block titulo %}Minha conta{% endblock %}
+
+{% block conteudo %}
+<div class="container conta">
+  <div class="page-head page-head-acoes">
+    <div>
+      <h1>Minha conta</h1>
+      <p>Seus dados de acesso, a troca de senha e os seus últimos acessos ao sistema.</p>
+    </div>
+    {% if usuario.admin %}<a class="btn btn-sec btn-peq" href="{{ url_for('pagina_usuarios') }}">Gerenciar usuários</a>{% endif %}
+  </div>
+
+  <div class="conta-grade">
+    <section class="card">
+      <h2>Meus dados</h2>
+      <dl class="conta-dados">
+        <div><dt>Nome</dt><dd>{{ conta.nome }}</dd></div>
+        <div><dt>E-mail (login)</dt><dd>{{ conta.email }}</dd></div>
+        <div><dt>Perfil</dt><dd>{{ perfis[conta.perfil] }}</dd></div>
+        <div><dt>Libera comparativos pendentes</dt><dd>{{ 'Sim' if conta.libera_comparativo else 'Não' }}</dd></div>
+        <div><dt>Vê termos e dados pessoais</dt><dd>{{ 'Sim' if conta.perfil == 'admin' or conta.pode_ver_termos else 'Não' }}</dd></div>
+        <div><dt>Último login</dt><dd>{{ ultimo_acesso_br or '—' }}</dd></div>
+        <div><dt>Senha alterada em</dt><dd>{{ alterada_br or '—' }}</dd></div>
+      </dl>
+      <p class="hint">Nome, perfil e permissões são alterados por um administrador na tela Usuários.</p>
+    </section>
+
+    <section class="card">
+      <h2>Trocar senha</h2>
+      <form id="form-senha" class="form-acesso" novalidate>
+        <input type="email" name="usuario" value="{{ conta.email }}" autocomplete="username" hidden>
+        <div><label for="senha_atual">Senha atual</label>
+          <input id="senha_atual" name="senha_atual" type="password" autocomplete="current-password" required></div>
+        <div><label for="senha_nova">Nova senha</label>
+          <input id="senha_nova" name="senha_nova" type="password" autocomplete="new-password" minlength="{{ senha_min }}" required>
+          <p class="hint">Pelo menos {{ senha_min }} caracteres, com letras e números, diferente da atual.</p></div>
+        <div><label for="confirmacao">Repita a nova senha</label>
+          <input id="confirmacao" name="confirmacao" type="password" autocomplete="new-password" required></div>
+        <div class="alerta" id="senha-erro" role="alert"></div>
+        <p class="aviso-ok" id="senha-ok" role="status" hidden>Senha alterada. Este navegador continua conectado; as sessões abertas em outros lugares foram encerradas.</p>
+        <button class="btn btn-pri" type="submit" id="btn-senha">Salvar nova senha</button>
+      </form>
+    </section>
+  </div>
+
+  <section class="card">
+    <h2>Meus últimos acessos</h2>
+    <p class="hint" style="margin:-6px 0 12px">Se aparecer algo que você não reconhece, troque a senha e avise o time de tecnologia.</p>
+    {% if acessos %}
+    <div class="tabela-wrap"><table>
+      <thead><tr><th>Quando</th><th>Evento</th><th>Resultado</th><th>Origem</th></tr></thead>
+      <tbody>
+      {% for a in acessos %}
+        <tr><td style="white-space:nowrap">{{ a.em_br }}</td><td>{{ a.acao_rotulo }}</td>
+          <td><span class="aud-res aud-res-{{ a.resultado }}">{{ {'sucesso': 'Sucesso', 'falha': 'Falha', 'negado': 'Negado'}[a.resultado] }}</span></td>
+          <td>{{ a.ip_encaminhado or a.ip or '—' }}<br><span class="hint" title="{{ a.navegador }}">{{ a.navegador[:60] }}</span></td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% else %}<p class="hint" style="margin:0">Nenhum acesso registrado ainda.</p>{% endif %}
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script nonce="{{ nonce }}">
+(() => {
+  const form = document.getElementById("form-senha"), erro = document.getElementById("senha-erro"),
+        okMsg = document.getElementById("senha-ok"), btn = document.getElementById("btn-senha");
+  form.addEventListener("submit", async e => {
+    e.preventDefault();
+    erro.classList.remove("visivel"); okMsg.hidden = true;
+    btn.disabled = true; btn.textContent = "Salvando…";
+    try {
+      const corpo = Object.fromEntries(["senha_atual", "senha_nova", "confirmacao"].map(n => [n, form[n].value]));
+      const r = await fetch("/api/conta/senha", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.ok) throw new Error(j.erro || "Não foi possível trocar a senha.");
+      form.reset(); okMsg.hidden = false;
+    } catch (ex) {
+      erro.textContent = ex.message; erro.classList.add("visivel");
+    } finally {
+      btn.disabled = false; btn.textContent = "Salvar nova senha";
+    }
+  });
+})();
+</script>
+{% endblock %}

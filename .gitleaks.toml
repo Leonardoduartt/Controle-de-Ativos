@@ -1,0 +1,15 @@
+# Configuração do gitleaks (https://github.com/gitleaks/gitleaks), usado no pre-commit (.githooks/pre-commit)
+# e em ./verificar_segredos.sh. Mantém TODAS as regras padrão e só ignora o que comprovadamente não é segredo.
+title = "termo-ativos"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Bibliotecas de terceiros e cache (fora do git): só importam numa varredura do diretório"
+paths = ['''(^|/)\.venv/''', '''(^|/)__pycache__/''']
+
+[[allowlists]]
+description = "Nomes de variáveis de ambiente (ex.: \"D4SIGN_CRYPT_KEY\" na lista de sensíveis), não valores"
+regexTarget = "secret"
+regexes = ['''^[A-Z][A-Z0-9_]{2,}$''']

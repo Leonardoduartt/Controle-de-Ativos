@@ -1,0 +1,177 @@
+{% extends "base.html" %}
+{% block titulo %}Estoque{% endblock %}
+
+{% macro opcoes(d) %}<option value="">Selecione…</option>{% for k, v in d.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}{% endmacro %}
+
+{% macro campos_tipo() %}
+  <div class="c3"><label>Tipo</label>
+    <select name="tipo"><option value="">Selecione…</option>
+      <optgroup label="Ativos">{% for t in tipos_ativo %}<option>{{ t }}</option>{% endfor %}</optgroup>
+      <optgroup label="Acessórios">{% for t in acessorios %}<option>{{ t }}</option>{% endfor %}</optgroup>
+    </select></div>
+  <div class="c3 so-outro" hidden><label>Qual item?</label><input name="descricao" maxlength="120"></div>
+  <div class="c3"><label>Marca/Modelo</label><input name="marca_modelo" maxlength="120" list="dl-modelos" autocomplete="off" placeholder="Escolha da lista ou digite"></div>
+{% endmacro %}
+
+{% macro campos_final() %}
+  <div class="c2"><label>Data do descarte</label><input name="data_descarte" type="date"></div>
+  <div class="c4"><label>Destino final</label><select name="destino">{{ opcoes(destinos_descarte) }}</select></div>
+  <div class="c6"><label>Onde foi descartado</label><input name="local_descarte" maxlength="200" placeholder="Empresa, instituição ou endereço"></div>
+  <div class="c2"><label>CNPJ/CPF do destino <span class="opt">(opcional)</span></label><input name="documento_empresa" maxlength="40"></div>
+  <div class="c2"><label>Certificado, NF ou laudo <span class="opt">(opcional)</span></label><input name="documento" maxlength="120" placeholder="Número do documento"></div>
+  <div class="c2"><label>Responsável <span class="opt">(opcional)</span></label><input name="responsavel" maxlength="120" placeholder="Quem autorizou ou entregou"></div>
+  <div class="c6"><label>Apagamento de dados <span class="opt">(notebook, desktop e discos)</span></label><select name="sanitizacao">{{ opcoes(sanitizacao) }}</select></div>
+  <div class="c6"><label>Observações <span class="opt">(opcional)</span></label><textarea name="obs_descarte" rows="2" maxlength="500"></textarea></div>
+{% endmacro %}
+
+{% block conteudo %}
+<div class="container container-largo">
+  <div class="page-head page-head-acoes">
+    <div>
+      <h1>Estoque de ativos</h1>
+      <p>O saldo acompanha sozinho as entregas e devoluções feitas nos termos e no Controle de ativos. Você recebe um e-mail quando um item fica abaixo do estoque ideal.</p>
+    </div>
+    <button type="button" class="btn btn-sec btn-peq" id="btn-descarte">Registrar descarte</button>
+    <button type="button" class="btn btn-pri btn-peq" id="btn-novo">Cadastrar ativo</button>
+  </div>
+
+  <div class="kpis kpis-4" id="kpis"></div>
+  <div id="alertas"></div>
+
+  <section class="card">
+    <div class="est-abas" role="tablist">
+      <button type="button" class="est-aba ativa" data-aba="saldo" role="tab">Saldo</button>
+      <button type="button" class="est-aba" data-aba="movimentos" role="tab">Movimentações</button>
+      <button type="button" class="est-aba" data-aba="descartes" role="tab">Descartes <span id="selo-descartes"></span></button>
+      <a class="est-csv" id="link-csv" href="{{ url_for('estoque_exportar') }}"{% if not usuario.ve_termos %} hidden{% endif %}>Exportar CSV</a>
+    </div>
+    <div class="alerta" id="erro-geral"></div>
+
+    <div data-painel="saldo">
+      <input class="busca" id="busca" type="search" placeholder="Buscar por categoria, item ou local">
+      <label class="check-linha est-arquivados"><input type="checkbox" id="ver-arquivados"> Mostrar arquivados</label>
+      <div class="tabela-wrap"><table class="est-tabela-saldo">
+        <thead><tr><th>Item</th><th>Saldo</th><th>Em uso</th><th>Ideal</th><th>Situação</th><th>Previsão</th><th>Local</th><th></th></tr></thead>
+        <tbody id="t-saldo"></tbody>
+      </table></div>
+    </div>
+    <div data-painel="movimentos" hidden>
+      <div class="tabela-wrap"><table>
+        <thead><tr><th>Quando</th><th>Tipo</th><th>Item</th><th>Qtd.</th><th>Saldo</th><th>Motivo</th><th>Por</th></tr></thead>
+        <tbody id="t-movimentos"></tbody>
+      </table></div>
+    </div>
+    <div data-painel="descartes" hidden>
+      <div class="tabela-wrap"><table>
+        <thead><tr><th>Situação</th><th>Item</th><th>Qtd.</th><th>Motivo</th><th>Data</th><th>Destino final</th><th>Onde</th><th>Documento</th><th></th></tr></thead>
+        <tbody id="t-descartes"></tbody>
+      </table></div>
+    </div>
+  </section>
+</div>
+
+<datalist id="dl-modelos"></datalist>
+<datalist id="dl-grupos"></datalist>
+
+<dialog class="dlg" id="dlg-linha">
+  <form method="dialog" class="dlg-form" novalidate>
+    <header><h2 id="linha-titulo">Cadastrar ativo</h2><button type="button" class="gaveta-fechar" data-fechar aria-label="Fechar">×</button></header>
+    <div class="grid">
+      {{ campos_tipo() }}
+      <div class="c2"><label>Categoria <span class="opt">(opcional)</span></label><input name="grupo" maxlength="60" list="dl-grupos" autocomplete="off" placeholder="Ex.: Cabos"></div>
+      <div class="c2"><label>Quantidade em estoque</label><input name="saldo" type="number" min="0" value="0" inputmode="numeric"></div>
+      <div class="c2"><label>Quantidade em uso</label><input name="em_uso" type="number" min="0" value="0" inputmode="numeric"></div>
+      <div class="c2"><label>Estoque ideal</label><input name="ideal" type="number" min="0" value="0" inputmode="numeric"></div>
+      <div class="c2"><label>Sem contagem exata <span class="opt">(opcional)</span></label><input name="saldo_texto" maxlength="40" placeholder="Ex.: Muitos"></div>
+      <div class="c2"><label>Local <span class="opt">(opcional)</span></label><input name="local" maxlength="120" placeholder="Ex.: Armário TI"></div>
+      <div class="c6"><label>Observações <span class="opt">(opcional)</span></label><textarea name="obs" rows="2" maxlength="300"></textarea></div>
+    </div>
+    <p class="hint">Estoque ideal: abaixo dessa quantidade o sistema avisa por e-mail. Use 0 para não receber alerta deste item. “Sem contagem exata” aparece no lugar do número e suspende o alerta; deixe em branco quando houver contagem. Mudar a quantidade em estoque registra um ajuste nas Movimentações.</p>
+    <div class="alerta" data-erro></div>
+    <footer><button type="button" class="btn btn-sec" data-fechar>Cancelar</button><button type="submit" class="btn btn-pri">Salvar</button></footer>
+  </form>
+</dialog>
+
+<dialog class="dlg" id="dlg-mov">
+  <form method="dialog" class="dlg-form" novalidate>
+    <header><h2>Movimentar estoque</h2><button type="button" class="gaveta-fechar" data-fechar aria-label="Fechar">×</button></header>
+    <p class="hint" id="mov-item"></p>
+    <div class="grid">
+      <div class="c4"><label>Movimentação</label><select name="tipo">{% for k, v in mov_manuais.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div>
+      <div class="c2"><label id="mov-rotulo-qtd">Quantidade</label><input name="quantidade" type="number" min="0" value="1" inputmode="numeric"></div>
+      <div class="c6"><label>Motivo ou documento</label><textarea name="motivo" rows="2" maxlength="300" placeholder="Ex.: NF 1234, compra de reposição; contagem do mês"></textarea></div>
+    </div>
+    <p class="hint">Entregas a colaboradores saem sozinhas pelos termos e pelo Controle de ativos: não lance aqui.</p>
+    <div class="alerta" data-erro></div>
+    <footer><button type="button" class="btn btn-sec" data-fechar>Cancelar</button><button type="submit" class="btn btn-pri">Salvar</button></footer>
+  </form>
+</dialog>
+
+<dialog class="dlg dlg-largo" id="dlg-descarte">
+  <form method="dialog" class="dlg-form" novalidate>
+    <header><h2>Registrar descarte</h2><button type="button" class="gaveta-fechar" data-fechar aria-label="Fechar">×</button></header>
+    <p class="hint" id="descarte-item"></p>
+    <div class="grid">
+      <div class="c6 grid sem-recuo" id="descarte-avulso">{{ campos_tipo() }}</div>
+      <div class="c2"><label>Quantidade</label><input name="quantidade" type="number" min="1" value="1" inputmode="numeric"></div>
+      <div class="c4"><label>Patrimônio/série <span class="opt">(opcional)</span></label><input name="patrimonio" maxlength="60"></div>
+      <div class="c3"><label>Por que será descartado?</label><select name="motivo">{{ opcoes(motivos_descarte) }}</select></div>
+      <div class="c3"><label>Data de aquisição <span class="opt">(opcional)</span></label><input name="data_aquisicao" type="date"></div>
+      <div class="c4"><label>Detalhes <span class="opt">(obrigatório em “Outro”)</span></label><input name="detalhe" maxlength="500" placeholder="Ex.: placa-mãe queimada, laudo do TI"></div>
+      <div class="c2"><label>Valor residual <span class="opt">(opcional)</span></label><input name="valor_residual" maxlength="30" placeholder="R$"></div>
+    </div>
+    <label class="check-linha"><input type="checkbox" name="ja_descartado"> Já foi descartado: informar o destino final agora</label>
+    <div class="grid" id="descarte-final" hidden>{{ campos_final() }}</div>
+    <p class="hint">Sem o destino final, o ativo fica como “Aguardando descarte” e sai do saldo disponível.</p>
+    <div class="alerta" data-erro></div>
+    <footer><button type="button" class="btn btn-sec" data-fechar>Cancelar</button><button type="submit" class="btn btn-pri">Registrar</button></footer>
+  </form>
+</dialog>
+
+<dialog class="dlg dlg-largo" id="dlg-concluir">
+  <form method="dialog" class="dlg-form" novalidate>
+    <header><h2 id="concluir-titulo">Concluir descarte</h2><button type="button" class="gaveta-fechar" data-fechar aria-label="Fechar">×</button></header>
+    <p class="hint" id="concluir-item"></p>
+    <div class="grid">{{ campos_final() }}</div>
+    <div class="alerta" data-erro></div>
+    <footer><button type="button" class="btn btn-sec" data-fechar>Cancelar</button><button type="submit" class="btn btn-pri">Salvar</button></footer>
+  </form>
+</dialog>
+
+<dialog class="dlg" id="dlg-excluir">
+  <form method="dialog" class="dlg-form" novalidate>
+    <header><h2>Excluir item do estoque</h2><button type="button" class="gaveta-fechar" data-fechar aria-label="Fechar">×</button></header>
+    <p id="excluir-qual"></p>
+    <div class="alerta visivel" role="alert"><b>Esta ação não poderá ser desfeita.</b> O item sai do cadastro. As movimentações antigas continuam no histórico, e quem excluiu, quando e o motivo ficam no log de auditoria. Para só tirar da lista, use “Arquivar”.</div>
+    <div id="excluir-etapa1">
+      <label for="excluir-motivo" style="margin-top:16px">Motivo da exclusão</label>
+      <textarea id="excluir-motivo" rows="3" maxlength="500" placeholder="Ex.: item cadastrado em duplicidade"></textarea>
+      <label class="check-linha"><input type="checkbox" id="excluir-ciente"> Entendo que esta exclusão é definitiva</label>
+    </div>
+    <div id="excluir-etapa2" hidden>
+      <p class="aviso-ok" style="margin:16px 0 0">Enviamos um código para <b id="excluir-destino"></b>. Ele vale por <span id="excluir-validade"></span> minutos.</p>
+      <label for="excluir-codigo" style="margin-top:16px">Código recebido por e-mail</label>
+      <input id="excluir-codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000">
+      <button type="button" class="btn btn-sec btn-peq" id="excluir-reenviar" style="margin-top:10px">Enviar outro código</button>
+    </div>
+    <div class="alerta" data-erro></div>
+    <footer><button type="button" class="btn btn-sec" data-fechar>Cancelar</button><button type="submit" class="btn btn-perigo-cheio" id="excluir-ok">Enviar código por e-mail</button></footer>
+  </form>
+</dialog>
+
+<dialog class="dlg" id="dlg-cancelar">
+  <form method="dialog" class="dlg-form" novalidate>
+    <header><h2>Cancelar descarte</h2><button type="button" class="gaveta-fechar" data-fechar aria-label="Fechar">×</button></header>
+    <p class="hint" id="cancelar-item"></p>
+    <label>Motivo</label><textarea name="motivo" rows="2" maxlength="300" placeholder="Ex.: equipamento consertado e voltou a ser usado"></textarea>
+    <div class="alerta" data-erro></div>
+    <footer><button type="button" class="btn btn-sec" data-fechar>Voltar</button><button type="submit" class="btn btn-pri">Cancelar descarte</button></footer>
+  </form>
+</dialog>
+
+<script type="application/json" id="dados-estoque">{{ catalogo|tojson }}</script>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/estoque.js') }}"></script>
+{% endblock %}

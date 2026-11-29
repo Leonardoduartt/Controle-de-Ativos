@@ -1,0 +1,272 @@
+{% extends "base.html" %}
+{% block titulo %}Novo termo{% endblock %}
+
+{% block conteudo %}
+<div class="container container-largo novo-termo">
+  <div class="page-head">
+    <h1 data-devolucao="Novo termo de devolução de equipamento">Novo termo de entrega de equipamento</h1>
+    <p data-devolucao="Preencha os dados do colaborador e dos ativos devolvidos. O sistema gera o Termo de Uso, Guarda e Devolução em PDF, já com a data de hoje.">Preencha os dados do colaborador e dos ativos entregues. O sistema gera o Termo de Uso, Guarda e Devolução em PDF, já com a data de hoje.</p>
+  </div>
+
+  <ol class="steps" id="etapas">
+    <li data-etapa="colaborador"><b>1</b> Dados do colaborador</li>
+    <li data-etapa="ativos"><b>2</b> Ativos e acessórios</li>
+    <li data-etapa="gerar"><b>3</b> Pré-visualizar e gerar o PDF</li>
+  </ol>
+
+  <div class="alerta" id="erros" role="alert"><strong>Confira os campos abaixo:</strong><ul></ul></div>
+
+  <section class="card resultado" id="resultado">
+    <div class="topo">
+      <div class="icone">✓</div>
+      <div>
+        <h2>Termo gerado</h2>
+        <div class="hint" id="res-texto"></div>
+      </div>
+      <div class="acoes">
+        <a class="btn btn-sec" id="res-baixar" href="#" download>Baixar PDF</a>
+        <button class="btn btn-pri" type="button" id="btn-novo">Novo termo</button>
+      </div>
+    </div>
+    <div class="envio" id="res-d4"></div>
+    <iframe class="preview" id="res-preview" title="Pré-visualização do termo"></iframe>
+  </section>
+
+  <form id="form" class="layout" novalidate>
+    <div>
+      <section class="card" id="sec-tipo">
+        <div class="card-head"><h2>Tipo de termo</h2></div>
+        <div class="opcoes-tipo" role="radiogroup" aria-label="Tipo de termo">
+          <label class="opcao-tipo">
+            <input type="radio" name="tipo_termo" value="entrega" checked>
+            <span><b>📦 Entrega de ativos</b><small>O colaborador está recebendo equipamentos da empresa.</small></span>
+          </label>
+          <label class="opcao-tipo">
+            <input type="radio" name="tipo_termo" value="devolucao">
+            <span><b>↩️ Devolução de ativos</b><small>O colaborador está devolvendo equipamentos à empresa.</small></span>
+          </label>
+        </div>
+        <p class="hint" style="margin:10px 0 0">Na devolução o termo é o mesmo, com “entrega” trocada por “devolução” no item 1.1, no estado de conservação, no Anexo I e no item 9.1.</p>
+      </section>
+
+      <section class="card" id="sec-colaborador">
+        <div class="card-head"><span class="num">Etapa 1</span><h2>Dados do colaborador</h2></div>
+        <p class="sub">Preenchem a seção “COLABORADOR (A)” do termo.</p>
+        <div class="busca-colab">
+          <label for="busca-colab">Buscar no Microsoft 365 <span class="opt">(opcional)</span></label>
+          <div class="campo-cep"><input id="busca-colab" type="search" autocomplete="off" placeholder="Digite o nome ou o e-mail do colaborador"
+                 role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="busca-colab-lista">
+            <span class="cep-carregando" id="busca-colab-carregando" hidden></span></div>
+          <ul class="busca-lista" id="busca-colab-lista" role="listbox" hidden></ul>
+          <div class="hint" id="busca-colab-status">Preenche nome, e-mail, telefone, endereço e início na empresa. CPF e RG são digitados abaixo.</div>
+        </div>
+        <div class="grid">
+          <div class="c4"><label for="nome">Nome completo</label><input id="nome" autocomplete="name" required></div>
+          <div class="c2"><label for="data_inicio">Início na empresa</label><input id="data_inicio" type="date" required></div>
+          <div class="c2"><label for="cpf">CPF</label><input id="cpf" inputmode="numeric" placeholder="000.000.000-00" maxlength="14" required></div>
+          <div class="c2"><label for="rg">RG</label><input id="rg" required></div>
+          <div class="c2"><label for="telefone">Telefone <span class="opt">(opcional)</span></label><input id="telefone" inputmode="tel" placeholder="(11) 99999-9999" maxlength="15"></div>
+          <div class="c2"><label for="cep">CEP</label>
+            <div class="campo-cep"><input id="cep" inputmode="numeric" placeholder="00000-000" maxlength="9" autocomplete="postal-code" required>
+              <span class="cep-carregando" id="cep-carregando" hidden></span></div>
+            <div class="hint" id="cep-status">Digite o CEP para preencher o endereço.</div></div>
+          <div class="c4"><label for="logradouro">Rua</label><input id="logradouro" autocomplete="address-line1" placeholder="Rua, avenida…" required></div>
+          <div class="c1"><label for="numero">Número</label><input id="numero" placeholder="Nº" maxlength="10" required></div>
+          <div class="c2"><label for="complemento">Complemento <span class="opt">(opcional)</span></label><input id="complemento" maxlength="60" placeholder="Apto, bloco…"></div>
+          <div class="c3"><label for="bairro">Bairro</label><input id="bairro" maxlength="80"></div>
+          <div class="c4"><label for="cidade">Cidade</label><input id="cidade" maxlength="80" autocomplete="address-level2" required></div>
+          <div class="c2"><label for="uf">UF</label>
+            <select id="uf" required><option value="">UF</option>{% for u in ufs %}<option>{{ u }}</option>{% endfor %}</select></div>
+          <div class="c6 hint" id="endereco-previa"></div>
+          <div class="c6">
+            <label for="email">E-mail do colaborador</label>
+            <input id="email" type="email" autocomplete="email" placeholder="nome@exemplo.com" required>
+            <div class="hint privado">🔒 Usado só para o envio da assinatura. Não aparece no documento.</div>
+          </div>
+          <fieldset class="c6 responsavel-empresa">
+            <legend>Responsável da Empresa <span class="opt">(assina como testemunha)</span></legend>
+            <div class="opcoes-tipo opcoes-resp" role="radiogroup" aria-label="Responsável da Empresa">
+              {% for e, nome in responsaveis %}
+              <label class="opcao-tipo">
+                <input type="radio" name="responsavel_empresa" value="{{ e }}"{{ " checked" if loop.first }}>
+                <span><b>✍️ {{ nome }}</b><small>{{ e }}{{ " · padrão" if loop.first }}</small></span>
+              </label>
+              {% endfor %}
+            </div>
+            <div class="hint">Só um responsável assina cada termo. Para trocar, basta marcar o outro.</div>
+          </fieldset>
+        </div>
+      </section>
+
+      <section class="card" id="sec-ativos">
+        <div class="card-head"><span class="num">Etapa 2</span><h2>Ativos e acessórios</h2></div>
+        <p class="sub">Cada ativo (notebook, desktop, monitor) tem o seu checklist de entrega do Anexo I. Acessórios entram em separado e preenchem a seção “3. Acessórios entregues”. Você pode entregar só acessórios: basta remover o ativo.</p>
+        <div id="ativos"></div>
+        <div id="acessorios"></div>
+        <p class="vazio-itens hint" id="vazio-itens">Nenhum item adicionado. Use os botões abaixo.</p>
+        <div class="acoes-itens">
+          <button class="btn btn-sec" type="button" id="btn-add">+ Adicionar outro ativo</button>
+          <button class="btn btn-sec" type="button" id="btn-add-acessorio" title="Adicionar acessório (mouse, teclado, carregador…)">+ Acessórios</button>
+        </div>
+      </section>
+    </div>
+
+    <aside class="card resumo" aria-label="Resumo do termo">
+      <h2>Resumo do termo</h2>
+      <dl>
+        <dt>Tipo</dt><dd id="r-tipo">Entrega de ativos</dd>
+        <dt>Colaborador</dt><dd id="r-nome">—</dd>
+        <dt>CPF</dt><dd id="r-cpf">—</dd>
+        <dt>Início</dt><dd id="r-inicio">—</dd>
+        <dt>Data do termo</dt><dd id="r-hoje"></dd>
+      </dl>
+      <hr>
+      <h2 style="margin-bottom:8px">Ativos <span id="r-qtd" class="hint"></span></h2>
+      <ul class="lista-ativos" id="r-ativos"></ul>
+      <h2 style="margin:14px 0 8px">Acessórios <span id="r-qtd-acess" class="hint"></span></h2>
+      <ul class="lista-ativos" id="r-acessorios"></ul>
+      <div class="envio">
+        <span class="badge">V2 · D4Sign</span><br>
+        Envio para assinatura: <b id="r-email">e-mail do colaborador</b> e <b id="r-empresa">{{ email_empresa }}</b> <span class="hint">(testemunha)</span>
+      </div>
+      <button class="btn btn-pri btn-bloco" type="submit">Pré-visualizar termo</button>
+      <p class="hint" style="margin:8px 0 0;text-align:center">Você confere o documento antes de gerar o PDF definitivo.</p>
+    </aside>
+
+    <div class="barra-mobile">
+      <div class="info" id="m-info">Preencha os dados para gerar o termo</div>
+      <button class="btn btn-pri" type="submit">Pré-visualizar</button>
+    </div>
+  </form>
+</div>
+
+{% macro linha_status(grupo, chave, rotulo, opcoes) %}
+  <div class="ck-linha" data-grupo="{{ grupo }}" data-item="{{ chave }}">
+    <span class="ck-rotulo">{{ rotulo }}</span>
+    <div class="seg" role="radiogroup" aria-label="{{ rotulo }}">
+      {% for valor, texto in opcoes %}<label class="seg-{{ valor }}"><input type="radio" value="{{ valor }}"><span>{{ texto }}</span></label>{% endfor %}
+    </div>
+    <input class="ck-obs" maxlength="200" placeholder="Observação">
+  </div>
+{% endmacro %}
+
+<template id="tpl-ativo">
+  <div class="ativo">
+    <div class="ativo-head"><h3>Ativo <span class="n"></span></h3>
+      <button type="button" class="remover">Remover</button></div>
+    <div class="grid">
+      <div class="c3"><label>Tipo de ativo</label>
+        <select name="tipo" required><option value="">Selecione…</option>
+          {% for t in tipos %}<option>{{ t }}</option>{% endfor %}
+        </select></div>
+      <div class="c3"><label>Marca/Modelo</label>
+        <select name="modelo_lista" hidden><option value="">Selecione…</option></select>
+        <input name="marca_modelo" placeholder="Ex.: Dell Latitude 5440" required></div>
+      <div class="c3"><label>Número de patrimônio ou série <span class="opt">(opcional)</span></label><input name="patrimonio"></div>
+      <div class="c3"><label>Estado de conservação</label>
+        <select name="estado" required><option value="">Selecione…</option>
+          {% for e in estados %}<option>{{ e }}</option>{% endfor %}
+        </select></div>
+    </div>
+
+    <details class="checklist" open>
+      <summary><span data-devolucao="Checklist de devolução">Checklist de entrega</span> <span class="hint">(Anexo I do termo)</span> <span class="ck-resumo"></span></summary>
+      <p class="hint ck-aviso">Escolha o tipo de ativo: o checklist é sugerido conforme o equipamento. Revise antes de gerar.</p>
+
+      <h4>1. Condições físicas</h4>
+      {% for chave, rotulo in check_fisico %}{{ linha_status("fisico", chave, rotulo, [("ok", "OK"), ("avaria", "Avaria"), ("na", "Não se aplica")]) }}{% endfor %}
+
+      <h4>2. Funcionalidade</h4>
+      {% for chave, rotulo in check_funcional %}{{ linha_status("funcional", chave, rotulo, [("ok", "Sim" if chave == "liga" else "OK"), ("falha", "Não" if chave == "liga" else "Falha"), ("na", "Não se aplica")]) }}{% endfor %}
+
+      <h4 data-devolucao="3. Acessórios devolvidos">3. Acessórios entregues</h4>
+      <p class="hint">Preenchido automaticamente com os itens adicionados em “+ Acessórios”.</p>
+
+      <h4>4. Segurança e configuração</h4>
+      <label class="ck-na"><input type="checkbox" name="seg_na"> Não se aplica a este equipamento</label>
+      <div class="chips seg-itens">
+        {% for chave, rotulo in check_seguranca %}<label class="chip"><input type="checkbox" name="seg" value="{{ chave }}"><span>{{ rotulo }}</span></label>{% endfor %}
+      </div>
+      <div class="hint" data-devolucao="Marque o que foi conferido na devolução.">Marque o que foi feito antes da entrega.</div>
+
+      <h4>5. Registro visual</h4>
+      <div class="grid fotos">
+        <div class="c3" data-fotos="equipamento" data-max="{{ max_fotos.equipamento }}">
+          <label>Fotos do equipamento <span class="opt">(até {{ max_fotos.equipamento }})</span></label>
+          <label class="btn btn-sec btn-foto"><input type="file" accept="image/*" multiple hidden>📷 Adicionar fotos</label>
+          <div class="thumbs"></div>
+        </div>
+        <div class="c3" data-fotos="serie" data-max="{{ max_fotos.serie }}">
+          <label>Fotos do número de série <span class="opt">(até {{ max_fotos.serie }})</span></label>
+          <label class="btn btn-sec btn-foto"><input type="file" accept="image/*" multiple hidden>📷 Adicionar fotos</label>
+          <div class="thumbs"></div>
+        </div>
+      </div>
+      <div class="hint">As fotos vão para o Anexo II do termo e marcam automaticamente “Fotos anexadas” no item 5.</div>
+    </details>
+  </div>
+</template>
+
+<template id="tpl-acessorio">
+  <div class="ativo acessorio">
+    <div class="ativo-head"><h3>Acessório <span class="n"></span></h3>
+      <button type="button" class="remover">Remover</button></div>
+    <div class="grid">
+      <div class="c2"><label>Tipo de acessório</label>
+        <select name="tipo" required><option value="">Selecione…</option>
+          {% for a in acessorios %}<option>{{ a }}</option>{% endfor %}
+        </select></div>
+      <div class="c2 so-outro" hidden><label>Qual acessório?</label><input name="descricao" maxlength="80" placeholder="Ex.: Webcam"></div>
+      <div class="c2"><label>Quantidade</label><input name="quantidade" type="number" min="1" max="99" value="1" inputmode="numeric"></div>
+      <div class="c2"><label>Marca/Modelo <span class="opt">(opcional)</span></label><input name="marca_modelo" placeholder="Ex.: Logitech M90"></div>
+      <div class="c2"><label>Patrimônio/série <span class="opt">(opcional)</span></label><input name="patrimonio"></div>
+      <div class="c2"><label>Estado de conservação</label>
+        <select name="estado" required><option value="">Selecione…</option>
+          {% for e in estados %}<option>{{ e }}</option>{% endfor %}
+        </select></div>
+      <div class="c6"><label>Observação <span class="opt">(opcional)</span></label><input name="obs" maxlength="200" placeholder="Ex.: cabo com 1,8 m"></div>
+    </div>
+    <div class="grid fotos">
+      <div class="c3" data-fotos="equipamento" data-max="{{ max_fotos.equipamento }}">
+        <label>Fotos do acessório <span class="opt">(até {{ max_fotos.equipamento }})</span></label>
+        <label class="btn btn-sec btn-foto"><input type="file" accept="image/*" multiple hidden>📷 Adicionar fotos</label>
+        <div class="thumbs"></div>
+      </div>
+      <div class="c3" data-fotos="serie" data-max="{{ max_fotos.serie }}">
+        <label>Fotos do número de série <span class="opt">(até {{ max_fotos.serie }})</span></label>
+        <label class="btn btn-sec btn-foto"><input type="file" accept="image/*" multiple hidden>📷 Adicionar fotos</label>
+        <div class="thumbs"></div>
+      </div>
+    </div>
+    <div class="hint">As fotos vão para o Anexo II do termo.</div>
+  </div>
+</template>
+
+<!-- Confirmação: emitir o termo sem fotos dos ativos -->
+<dialog class="dlg" id="dlg-sem-fotos">
+  <form method="dialog" class="dlg-form">
+    <header><h2>Itens sem fotos</h2></header>
+    <p id="sem-fotos-texto"></p>
+    <p><b>Deseja seguir com a emissão do termo sem anexar as fotos dos ativos?</b></p>
+    <footer><button type="submit" value="nao" class="btn btn-sec">Não</button><button type="submit" value="sim" class="btn btn-pri">Sim</button></footer>
+  </form>
+</dialog>
+
+<!-- Pré-visualização: confere o termo antes de gerar o PDF definitivo -->
+<dialog class="dlg dlg-previa" id="dlg-previa">
+  <form method="dialog" class="dlg-form">
+    <header><h2>Pré-visualização do termo</h2></header>
+    <p class="hint" style="margin:8px 0 0">Confira todos os dados. Esta é só uma prévia: nada foi salvo nem enviado para assinatura.
+      Se algo estiver errado, clique em “Voltar e corrigir”.</p>
+    <iframe class="preview" id="previa-frame" title="Pré-visualização do termo"></iframe>
+    <footer><button type="submit" value="voltar" class="btn btn-sec">Voltar e corrigir</button>
+      <button type="submit" value="gerar" class="btn btn-pri">Está certo: gerar termo em PDF</button></footer>
+  </form>
+</dialog>
+
+<script id="dados-form" type="application/json">{{ {"padroes": padroes, "modelos": modelos}|tojson }}</script>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/form.js') }}"></script>
+{% endblock %}

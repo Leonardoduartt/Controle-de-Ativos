@@ -1,0 +1,35 @@
+# Nunca levar senhas, chaves e dados de colaboradores para dentro da imagem
+.env
+.env.*
+secrets/
+chave_sessao
+**/chave_sessao
+.venv/
+saida/*
+!saida/.gitkeep
+# cópias de saida/ (ex.: saida.antes-da-restauracao-AAAAMMDD) e backups
+saida.*
+saida-*
+*.age
+*.sha256
+backup-destinatarios*.txt
+__pycache__/
+*.pyc
+telas/
+testes/
+.git/
+docker-compose.yml
+atualizar.*
+backup.sh
+restaurar.sh
+Caddyfile
+SERVIDOR.md
+iniciar*
+*.ps1
+# ferramentas que rodam no servidor, fora do container
+migrar_segredos.py
+verificar_dependencias.sh
+requirements.in
+procurar_segredos.py
+.githooks/
+.gitleaks.toml

@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block titulo %}Usuários{% endblock %}
+
+{% block conteudo %}
+<div class="container container-largo usuarios">
+  <div class="page-head page-head-acoes">
+    <div>
+      <h1>Usuários e acessos</h1>
+      <p>Quem pode entrar no sistema, com qual perfil, e quem pode liberar comparativos pendentes. Ninguém é apagado: quem sai da empresa é inativado e perde o acesso na hora. Tudo fica registrado na Auditoria.</p>
+    </div>
+    <button type="button" class="btn btn-pri btn-peq" id="btn-incluir">+ Incluir usuário</button>
+  </div>
+
+  <div class="kpis kpis-4" id="kpis"></div>
+  <div class="aviso-ok" id="aviso" role="status" hidden></div>
+
+  <section class="card">
+    <div class="alerta" id="erro-geral" role="alert"></div>
+    <div class="tabela-wrap">
+      <table class="usr-tabela">
+        <thead><tr><th>Usuário</th><th>Perfil</th><th>Situação</th><th>Libera comparativos</th><th>Vê termos e dados pessoais</th><th>Conta Microsoft 365</th><th>Último login</th><th>Senha alterada</th><th></th></tr></thead>
+        <tbody id="corpo"></tbody>
+      </table>
+    </div>
+    <p class="hint usr-legenda">
+      <b>Administrador</b>: tudo o que o usuário faz, e ainda gerencia usuários. <b>Usuário</b>: usa o sistema, sem acesso a esta tela.
+      “Vê termos e dados pessoais”: abre os PDFs dos termos e os termos anexados (CPF, RG, endereço) e exporta CSV; cada abertura fica na Auditoria (LGPD: dê só a quem precisa).
+      “Aguardando primeiro acesso”: a pessoa ainda não criou a senha (envie o convite ou peça para usar “Primeiro acesso” na tela de login).
+      Conta Microsoft 365 “não encontrada”: a conta foi desativada ou não tem licença; normalmente significa que a pessoa saiu e deve ser inativada aqui.
+    </p>
+  </section>
+</div>
+
+<dialog class="dlg" id="dlg-usuario">
+  <form method="dialog" class="dlg-form" novalidate>
+    <header><h2 id="usr-titulo">Incluir usuário</h2><button type="button" class="gaveta-fechar" data-fechar aria-label="Fechar">×</button></header>
+    <div class="grid">
+      <div class="c6"><label for="usr-nome">Nome</label><input id="usr-nome" name="nome" maxlength="80" autocomplete="off" placeholder="Nome e sobrenome"></div>
+      <div class="c6"><label for="usr-email">E-mail (login)</label><input id="usr-email" name="email" type="email" maxlength="120" autocomplete="off" placeholder="nome@{{ dominios[0] }}">
+        <p class="hint" id="usr-email-dica">Só e-mails @{{ dominios|join(', @') }}. O e-mail não pode ser alterado depois.</p></div>
+      <div class="c3"><label for="usr-perfil">Perfil</label>
+        <select id="usr-perfil" name="perfil">{% for k, v in perfis.items() %}<option value="{{ k }}"{{ ' selected' if k == 'usuario' }}>{{ v }}</option>{% endfor %}</select></div>
+      <div class="c3 usr-check"><label class="check-linha"><input type="checkbox" name="libera_comparativo"> Pode liberar comparativos pendentes</label></div>
+      <div class="c6 usr-check"><label class="check-linha"><input type="checkbox" name="pode_ver_termos"> Pode ver termos e dados pessoais (abrir PDFs e termos anexados, exportar CSV). Administrador sempre pode.</label></div>
+      <div class="c6" id="usr-convite-linha"><label class="check-linha"><input type="checkbox" name="enviar_convite" checked> Enviar convite por e-mail para criar a senha (o link vale {{ validade.convite }} horas)</label></div>
+    </div>
+    <div class="alerta" data-erro></div>
+    <footer><button type="button" class="btn btn-sec" data-fechar>Cancelar</button><button type="submit" class="btn btn-pri" id="usr-salvar">Salvar</button></footer>
+  </form>
+</dialog>
+
+<dialog class="dlg" id="dlg-inativar">
+  <form method="dialog" class="dlg-form" novalidate>
+    <header><h2>Inativar usuário</h2><button type="button" class="gaveta-fechar" data-fechar aria-label="Fechar">×</button></header>
+    <p id="inativar-quem"></p>
+    <div class="alerta visivel" role="alert">A pessoa perde o acesso na hora: as sessões abertas são encerradas e links de senha pendentes deixam de valer. O histórico dela continua na Auditoria e o usuário pode ser reativado depois.</div>
+    <label for="inativar-motivo" style="margin-top:16px">Motivo</label>
+    <textarea id="inativar-motivo" rows="2" maxlength="300" placeholder="Ex.: desligado da empresa em 10/11/2026"></textarea>
+    <div class="alerta" data-erro></div>
+    <footer><button type="button" class="btn btn-sec" data-fechar>Cancelar</button><button type="submit" class="btn btn-perigo-cheio">Inativar</button></footer>
+  </form>
+</dialog>
+
+<dialog class="dlg" id="dlg-senha">
+  <form method="dialog" class="dlg-form" novalidate>
+    <header><h2 id="senha-titulo">Redefinir senha</h2><button type="button" class="gaveta-fechar" data-fechar aria-label="Fechar">×</button></header>
+    <p id="senha-texto"></p>
+    <label class="check-linha" id="senha-bloquear-linha"><input type="checkbox" id="senha-bloquear"> Bloquear a senha atual agora e encerrar as sessões abertas (use se houver suspeita de acesso indevido)</label>
+    <div class="alerta" data-erro></div>
+    <footer><button type="button" class="btn btn-sec" data-fechar>Cancelar</button><button type="submit" class="btn btn-pri" id="senha-enviar">Enviar link</button></footer>
+  </form>
+</dialog>
+
+<script type="application/json" id="dados-usuarios">{{ usuarios|tojson }}</script>
+<script type="application/json" id="dados-validade">{{ validade|tojson }}</script>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/usuarios.js') }}"></script>
+{% endblock %}

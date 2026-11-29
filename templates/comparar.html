@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block titulo %}Comparar termos{% endblock %}
+
+{% block conteudo %}
+<div class="container container-largo">
+  <div class="page-head">
+    <h1>Comparar entrega e devolução</h1>
+    <p>Envie o termo de entrega e o termo de devolução do mesmo colaborador. O sistema confere conservação, funcionamento e itens devolvidos e diz se está <b>Liberado</b> ou <b>Pendente</b>.</p>
+  </div>
+
+  <div class="alerta" id="erro-comparar" role="alert"></div>
+
+  <form id="form-comparar" class="card" novalidate>
+    <div class="comparar-grid">
+      {% for campo, titulo, salvos in [("entrega", "1. Termo de entrega", salvos_entrega), ("devolucao", "2. Termo de devolução", salvos_devolucao)] %}
+      <div class="zona" data-campo="{{ campo }}">
+        <h2>{{ titulo }}</h2>
+        <label class="soltar">
+          <input type="file" name="{{ campo }}" accept="application/pdf,.pdf" hidden>
+          <span class="soltar-icone">📄</span>
+          <span class="soltar-texto"><b>Clique para escolher o PDF</b> ou arraste o arquivo aqui</span>
+          <span class="soltar-nome hint"></span>
+        </label>
+        {% if salvos %}
+        <label for="{{ campo }}_salvo" class="ou">ou escolha um dos termos gerados</label>
+        <select id="{{ campo }}_salvo" name="{{ campo }}_salvo">
+          <option value="">—</option>
+          {% for s in salvos %}<option value="{{ s.pdf }}">{{ s.rotulo }}</option>{% endfor %}
+        </select>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    <p class="hint">Aceita os PDFs gerados por este sistema, inclusive a versão assinada na D4Sign. Ativos são conferidos pelo número de patrimônio/série.</p>
+    <button class="btn btn-pri" type="submit" id="btn-comparar">Gerar comparativo</button>
+  </form>
+
+  <section class="card">
+    <h2 style="margin-bottom:14px">Comparativos anteriores</h2>
+    {% if anteriores %}
+    <div class="tabela-wrap"><table>
+      <thead><tr><th>Resultado</th><th>Colaborador</th><th>CPF</th><th>Gerado em</th><th></th></tr></thead>
+      <tbody>
+      {% for a in anteriores %}
+        <tr>
+          <td><span class="selo selo-{{ 'pendente' if a.situacao == 'Pendente' else 'liberado' }}">{{ a.situacao }}</span></td>
+          <td><b>{{ a.nome }}</b></td><td>{{ a.cpf }}</td><td>{{ a.gerado_em }}</td>
+          <td><a class="btn btn-sec" href="{{ url_for('ver_comparativo', id_=a.id) }}">Abrir</a></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% else %}
+    <p class="hint" style="margin:0">Nenhum comparativo ainda.</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script nonce="{{ nonce }}">
+(() => {
+  const form = document.getElementById("form-comparar"), erro = document.getElementById("erro-comparar");
+  document.querySelectorAll(".zona").forEach(zona => {
+    const input = zona.querySelector("input[type=file]"), alvo = zona.querySelector(".soltar"),
+          nome = zona.querySelector(".soltar-nome"), salvo = zona.querySelector("select");
+    const mostrar = () => {
+      const f = input.files[0];
+      nome.textContent = f ? `Selecionado: ${f.name}` : "";
+      alvo.classList.toggle("com-arquivo", !!f);
+      if (f && salvo) salvo.value = "";
+    };
+    input.addEventListener("change", mostrar);
+    if (salvo) salvo.addEventListener("change", () => { if (salvo.value) { input.value = ""; mostrar(); } });
+    ["dragenter", "dragover"].forEach(ev => alvo.addEventListener(ev, e => { e.preventDefault(); alvo.classList.add("arrastando"); }));
+    ["dragleave", "drop"].forEach(ev => alvo.addEventListener(ev, e => { e.preventDefault(); alvo.classList.remove("arrastando"); }));
+    alvo.addEventListener("drop", e => { if (e.dataTransfer.files.length) { input.files = e.dataTransfer.files; mostrar(); } });
+  });
+  form.addEventListener("submit", async ev => {
+    ev.preventDefault();
+    erro.style.display = "none";
+    const btn = document.getElementById("btn-comparar");
+    btn.disabled = true; btn.textContent = "Comparando…";
+    try {
+      const r = await fetch("/api/comparar", { method: "POST", body: new FormData(form) });
+      const j = await r.json().catch(() => ({ erro: "Erro inesperado no servidor." }));
+      if (!r.ok || !j.ok) { erro.textContent = j.erro || "Não foi possível comparar."; erro.style.display = "block"; return; }
+      location.href = j.url;
+    } catch {
+      erro.textContent = "Não foi possível falar com o servidor."; erro.style.display = "block";
+    } finally {
+      btn.disabled = false; btn.textContent = "Gerar comparativo";
+    }
+  });
+})();
+</script>
+{% endblock %}

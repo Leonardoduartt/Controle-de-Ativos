@@ -1,0 +1,196 @@
+{% extends "base.html" %}
+{% block titulo %}Comparativo · {{ r.colaborador.nome }}{% endblock %}
+
+{% macro st(it) -%}
+  {%- if not it %}<span class="hint">—</span>
+  {%- else %}<span class="st st-{{ it.status or 'vazio' }}">{{ rotulo_status.get(it.status, it.status) }}</span>{% if it.obs %}<span class="hint"> · {{ it.obs }}</span>{% endif %}
+  {%- endif %}
+{%- endmacro %}
+
+{% macro selo_situacao(s) -%}
+  <span class="selo-item selo-item-{{ s }}">{{ {"pendencia": "Pendência", "atencao": "Atenção", "ok": "Sem divergência"}[s] }}</span>
+{%- endmacro %}
+
+{% block conteudo %}
+<div class="container relatorio">
+  <div class="page-head acoes-relatorio">
+    <div>
+      <h1>Comparativo de entrega e devolução</h1>
+      <p>Gerado em {{ r.gerado_em_br }}.</p>
+    </div>
+    <div class="botoes">
+      <button class="btn btn-sec" type="button" id="btn-imprimir">Imprimir / salvar PDF</button>
+      <a class="btn btn-pri" href="{{ url_for('pagina_comparar') }}">Novo comparativo</a>
+    </div>
+  </div>
+
+  {% set ultima = (r.liberacoes or [None])[-1] %}
+  <section class="card veredito veredito-{{ 'pendente' if situacao == 'Pendente' else 'liberado' }}">
+    <div class="veredito-icone">{{ "!" if situacao == "Pendente" else "✓" }}</div>
+    <div>
+      <div class="veredito-titulo">{{ situacao|upper }}</div>
+      <div>
+        {% if r.resultado == "Liberado" %}Nenhuma pendência de conservação, funcionamento ou itens faltando.
+        {% elif situacao == "Liberado manualmente" %}Resultado automático: Pendente ({{ r.contagem.pendencia }} pendência(s)). Liberado por <b>{{ ultima.responsavel }}</b> em {{ ultima.em_br }}, após análise do time de tecnologia.
+        {% else %}{{ r.contagem.pendencia }} pendência(s) encontrada(s): resolva ou justifique antes de liberar.{% endif %}
+        {% if r.contagem.atencao %}<br><span class="hint">{{ r.contagem.atencao }} ponto(s) de atenção para conferir (não bloqueiam).</span>{% endif %}
+      </div>
+    </div>
+    <dl class="veredito-dados">
+      <dt>Colaborador</dt><dd>{{ r.colaborador.nome }}</dd>
+      <dt>CPF</dt><dd>{{ r.colaborador.cpf }}</dd>
+      <dt>Entrega</dt><dd>{{ r.entrega.data|data_br }} <span class="hint">{{ r.entrega.arquivo }}</span></dd>
+      <dt>Devolução</dt><dd>{{ r.devolucao.data|data_br }} <span class="hint">{{ r.devolucao.arquivo }}</span></dd>
+    </dl>
+  </section>
+
+  {% if r.resultado != "Liberado" %}
+  <section class="card liberacao">
+    <h2>Liberação manual</h2>
+    {% if r.liberacoes %}
+    <div class="tabela-wrap"><table>
+      <thead><tr><th>Decisão</th><th>Responsável</th><th>Justificativa</th><th>Data</th></tr></thead>
+      <tbody>
+      {% for l in r.liberacoes %}
+        <tr>
+          <td><span class="selo selo-{{ 'liberado' if l.decisao == 'sim' else 'pendente' }}">{{ "Liberado" if l.decisao == "sim" else "Não liberado" }}</span></td>
+          <td><b>{{ l.responsavel }}</b><span class="hint" style="display:block">{{ l.email }} · {{ "código por e-mail" if l.confirmado_por == "código enviado por e-mail" else "logado no sistema" }}</span></td>
+          <td>{{ l.justificativa }}</td><td>{{ l.em_br }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% endif %}
+
+    {% if situacao == "Pendente" and pode_liberar %}
+    <form id="form-liberacao" class="form-liberacao" novalidate>
+      <p class="sub">Depois da análise interna, registre a decisão. Ela fica gravada em seu nome, com data e hora.</p>
+      <div class="alerta" id="erro-liberacao" role="alert"></div>
+      <div class="grid">
+        <div class="c2">
+          <label>Liberar?</label>
+          <div class="seg">
+            <label class="seg-ok"><input type="radio" name="decisao" value="sim"><span>Sim</span></label>
+            <label class="seg-falha"><input type="radio" name="decisao" value="nao"><span>Não</span></label>
+          </div>
+        </div>
+        <div class="c4">
+          <label>Liberado por</label>
+          <p class="responsavel-logado"><b>{{ usuario.nome }}</b> <span class="hint">{{ usuario.email }}</span></p>
+        </div>
+        <div class="c6">
+          <label for="justificativa">Justificativa da análise</label>
+          <textarea id="justificativa" name="justificativa" rows="3" maxlength="1000" placeholder="Ex.: avaria já existente, confirmada em foto; carregador devolvido depois."></textarea>
+        </div>
+        <div class="c6">
+          <button class="btn btn-pri" type="submit" id="btn-confirmar">Registrar decisão</button>
+        </div>
+      </div>
+    </form>
+    {% elif situacao == "Pendente" %}
+    <p class="hint" style="margin:0">Seu usuário não tem permissão para liberar comparativos.</p>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  <section class="card">
+    <h2>Pontos encontrados</h2>
+    {% if r.pontos %}
+    <div class="tabela-wrap"><table>
+      <thead><tr><th>Nível</th><th>Item</th><th>O que foi encontrado</th><th>Entrega</th><th>Devolução</th></tr></thead>
+      <tbody>
+      {% for p in r.pontos %}
+        <tr class="linha-{{ p.nivel }}">
+          <td><span class="selo-item selo-item-{{ p.nivel }}">{{ {"pendencia": "Pendência", "atencao": "Atenção", "info": "Informativo"}[p.nivel] }}</span></td>
+          <td><b>{{ p.item }}</b></td><td>{{ p.mensagem }}</td><td>{{ p.entrega }}</td><td>{{ p.devolucao }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% else %}
+    <p class="hint" style="margin:0">Nenhuma divergência entre os dois termos.</p>
+    {% endif %}
+  </section>
+
+  {% if r.ativos %}
+  <section class="card">
+    <h2>Ativos</h2>
+    {% for a in r.ativos %}
+    <div class="ativo-cmp">
+      <div class="ativo-cmp-head"><h3>{{ a.item }}</h3>{{ selo_situacao(a.situacao) }}</div>
+      {% if a.entrega and a.devolucao %}
+      <div class="tabela-wrap"><table class="cmp">
+        <thead><tr><th>Item</th><th>Na entrega</th><th>Na devolução</th></tr></thead>
+        <tbody>
+          <tr class="{{ 'difere' if a.entrega.estado != a.devolucao.estado }}"><td>Estado de conservação</td><td>{{ a.entrega.estado }}</td><td>{{ a.devolucao.estado }}</td></tr>
+          {% for grupo, itens, titulo in [("fisico", check_fisico, "1. Condições físicas"), ("funcional", check_funcional, "2. Funcionalidade")] %}
+          <tr class="grupo"><td colspan="3">{{ titulo }}</td></tr>
+          {% for chave, rotulo in itens %}
+            {% set e = (a.entrega.checklist or {}).get(grupo, {}).get(chave) %}
+            {% set d = (a.devolucao.checklist or {}).get(grupo, {}).get(chave) %}
+            <tr class="{{ 'difere' if (e or {}).get('status') != (d or {}).get('status') }}"><td>{{ rotulo }}</td><td>{{ st(e) }}</td><td>{{ st(d) }}</td></tr>
+          {% endfor %}
+          {% endfor %}
+        </tbody>
+      </table></div>
+      {% elif a.entrega %}<p class="hint">Entregue e não consta no termo de devolução.</p>
+      {% else %}<p class="hint">Consta só no termo de devolução.</p>{% endif %}
+    </div>
+    {% endfor %}
+  </section>
+  {% endif %}
+
+  {% if r.acessorios %}
+  <section class="card">
+    <h2>Acessórios</h2>
+    <div class="tabela-wrap"><table>
+      <thead><tr><th>Acessório</th><th>Entregue</th><th>Devolvido</th><th>Situação</th></tr></thead>
+      <tbody>
+      {% for x in r.acessorios %}
+        <tr>
+          <td><b>{{ x.item }}</b></td>
+          <td>{% if x.entrega %}{{ x.entrega.quantidade }} un.{% if x.entrega.estado %} · {{ x.entrega.estado }}{% endif %}{% else %}<span class="hint">não consta</span>{% endif %}</td>
+          <td>{% if x.devolucao %}{{ x.devolucao.quantidade }} un.{% if x.devolucao.estado %} · {{ x.devolucao.estado }}{% endif %}{% else %}<span class="hint">não consta</span>{% endif %}</td>
+          <td>{{ selo_situacao(x.situacao) }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+  </section>
+  {% endif %}
+
+  <p class="hint regra">Regra usada: item ou acessório não devolvido (ou em quantidade menor), avaria/falha nova no checklist e queda de 2 ou mais níveis no estado de conservação deixam o resultado <b>Pendente</b>. Queda de 1 nível (ex.: Excelente → Bom) é tratada como possível desgaste natural (Cláusula 7) e aparece como Atenção. “Novo (Lacrado)” e “Excelente” contam como o mesmo nível.</p>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script nonce="{{ nonce }}">document.getElementById("btn-imprimir").addEventListener("click", () => window.print());</script>
+{% if situacao == "Pendente" and r.resultado != "Liberado" and pode_liberar %}
+<script nonce="{{ nonce }}">
+(() => {
+  const form = document.getElementById("form-liberacao"), erro = document.getElementById("erro-liberacao"),
+        btnConfirmar = document.getElementById("btn-confirmar");
+  const falhar = msg => { erro.textContent = msg; erro.style.display = "block"; };
+
+  form.addEventListener("submit", async ev => {
+    ev.preventDefault();
+    erro.style.display = "none";
+    const d = {
+      decisao: (form.querySelector("input[name=decisao]:checked") || {}).value,
+      justificativa: form.justificativa.value.trim(),
+    };
+    if (!d.decisao) return falhar("Escolha se o comparativo será liberado (Sim ou Não).");
+    if (!d.justificativa) return falhar("Descreva a análise feita (justificativa).");
+    btnConfirmar.disabled = true; btnConfirmar.textContent = "Registrando…";
+    try {
+      const r = await fetch("/api/comparativos/{{ id_ }}/liberacao", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(d) });
+      const j = await r.json().catch(() => ({ erro: "Erro inesperado no servidor." }));
+      if (!r.ok || !j.ok) throw new Error(j.erro || "Não foi possível concluir.");
+      location.reload();
+    } catch (e) { falhar(e.message); btnConfirmar.disabled = false; btnConfirmar.textContent = "Registrar decisão"; }
+  });
+})();
+</script>
+{% endif %}
+{% endblock %}

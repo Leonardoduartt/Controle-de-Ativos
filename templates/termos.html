@@ -1,0 +1,148 @@
+{% extends "base.html" %}
+{% block titulo %}Termos gerados{% endblock %}
+
+{% block conteudo %}
+<div class="container container-largo">
+  <div class="page-head page-head-acoes">
+    <div>
+      <h1>Termos gerados</h1>
+      <p>Histórico dos termos emitidos neste servidor, do mais recente para o mais antigo.</p>
+    </div>
+    <a class="btn btn-sec btn-peq" href="{{ url_for('pagina_auditoria') }}">Log de auditoria</a>
+  </div>
+
+  <section class="card" style="margin-top:24px">
+    {% if termos %}
+      <input class="busca" id="busca" type="search" placeholder="Buscar por nome, {% if ve_dados %}CPF, {% endif %}patrimônio, entrega ou devolução">
+      <div class="tabela-wrap">
+        <table>
+          <thead><tr><th>Tipo</th><th>Colaborador</th><th>CPF</th><th>Itens entregues</th><th>Gerado em</th><th>Assinatura</th><th></th></tr></thead>
+          <tbody>
+          {% for t in termos %}
+            <tr data-busca="{{ t.busca }} {{ tipos_termo[t.tipo_termo].rotulo|lower }}">
+              <td><span class="tipo-termo tipo-{{ t.tipo_termo }}">{{ "Devolução" if t.tipo_termo == "devolucao" else "Entrega" }}</span></td>
+              {# sem a permissão "ver termos e dados pessoais" o servidor já manda o CPF mascarado e sem o e-mail #}
+              <td><b>{{ t.nome }}</b>{% if t.email %}<br><span class="hint">{{ t.email }}</span>{% endif %}</td>
+              <td>{{ t.cpf }}</td>
+              <td>{% for a in t.ativos %}{{ a.tipo }}{% if a.patrimonio %} <span class="hint">({{ a.patrimonio }})</span>{% endif %}<br>{% endfor %}
+                {% if t.acessorios %}<span class="hint">Acessórios:</span> {% for x in t.acessorios %}{{ x.nome }}{% if x.quantidade and x.quantidade > 1 %} ×{{ x.quantidade }}{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}</td>
+              <td>{{ t.gerado_em }}</td>
+              <td>
+                {% set d = t.d4sign %}
+                {% if d.status == "finalizado" %}<span class="status-ok">Assinado</span>
+                {% elif t.assinado_fora %}<span class="status-ok" title="Assinatura anexada no Controle de ativos">Assinado fora do sistema (anexo)</span>
+                {% elif d.status == "cancelado" %}<span class="status-erro">Cancelado</span>
+                {% elif d.status == "email_nao_entregue" %}<span class="status-erro">E-mail não entregue</span>
+                {% elif d.enviado %}<span class="status-sim">Aguardando ({{ (d.assinaram or [])|length }}/{{ (d.signatarios or [])|length }})</span>
+                {% elif d.erro %}<span class="status-erro" title="{{ d.erro }}">Falhou</span>
+                  <br><button type="button" class="btn btn-sec reenviar" data-base="{{ t.base }}" style="margin-top:6px">Reenviar</button>
+                {% else %}<span class="status-sim">Não enviado (V2)</span>{% endif %}
+              </td>
+              <td class="termo-acoes"><a class="btn btn-sec" href="{{ url_for('baixar_pdf', nome=t.pdf) }}" target="_blank" rel="noopener">Abrir PDF</a>
+                <button type="button" class="btn btn-perigo excluir" data-base="{{ t.base }}" data-nome="{{ t.nome }}" data-gerado="{{ t.gerado_em }}"
+                        data-tipo="{{ 'devolução' if t.tipo_termo == 'devolucao' else 'entrega' }}"
+                        {% if t.bloqueio %}disabled title="{{ t.bloqueio }}"{% endif %}>Excluir</button></td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="hint" style="margin:0">Nenhum termo gerado ainda. <a href="{{ url_for('index') }}">Criar o primeiro termo</a>.</p>
+    {% endif %}
+  </section>
+</div>
+
+<dialog class="dlg" id="dlg-excluir">
+  <form method="dialog" class="dlg-form" id="form-excluir" novalidate>
+    <header><h2>Excluir termo</h2><button type="button" class="gaveta-fechar" data-fechar aria-label="Fechar">×</button></header>
+    <p id="excluir-qual"></p>
+    <div class="alerta visivel" role="alert"><b>Esta ação não poderá ser desfeita.</b> O PDF e o registro do termo serão apagados definitivamente. Ficam guardados no log de auditoria apenas quem excluiu, quando, o motivo e o resumo do termo.</div>
+    <div id="excluir-etapa1">
+      <label for="excluir-motivo" style="margin-top:16px">Motivo da exclusão</label>
+      <textarea id="excluir-motivo" rows="3" maxlength="500" placeholder="Ex.: termo gerado com o CPF de outro colaborador"></textarea>
+      <label class="check-linha"><input type="checkbox" id="excluir-ciente"> Entendo que esta exclusão é definitiva</label>
+    </div>
+    <div id="excluir-etapa2" hidden>
+      <p class="aviso-ok" style="margin:16px 0 0">Enviamos um código para <b id="excluir-destino"></b>. Ele vale por <span id="excluir-validade"></span> minutos.</p>
+      <label for="excluir-codigo" style="margin-top:16px">Código recebido por e-mail</label>
+      <input id="excluir-codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000">
+      <button type="button" class="btn btn-sec btn-peq" id="excluir-reenviar" style="margin-top:10px">Enviar outro código</button>
+    </div>
+    <div class="alerta" data-erro></div>
+    <footer><button type="button" class="btn btn-sec" data-fechar>Cancelar</button><button type="submit" class="btn btn-perigo-cheio" id="excluir-ok">Enviar código por e-mail</button></footer>
+  </form>
+</dialog>
+{% endblock %}
+
+{% block scripts %}
+<script nonce="{{ nonce }}">
+  const busca = document.getElementById("busca");
+  if (busca) busca.addEventListener("input", () => {
+    const q = busca.value.toLowerCase().trim();
+    document.querySelectorAll("tbody tr").forEach(tr => {
+      tr.style.display = !q || tr.dataset.busca.includes(q) ? "" : "none";
+    });
+  });
+  document.querySelectorAll("button.reenviar").forEach(btn => btn.addEventListener("click", async () => {
+    btn.disabled = true; btn.textContent = "Reenviando…";
+    try {
+      const r = await fetch(`/api/termos/${encodeURIComponent(btn.dataset.base)}/reenviar`, { method: "POST" });
+      const j = await r.json().catch(() => ({}));
+      if (!j.ok) alert("O envio falhou de novo: " + ((j.d4sign && j.d4sign.erro) || j.erro || "erro desconhecido"));
+    } catch (e) {
+      alert("Não foi possível falar com o servidor.");
+    }
+    location.reload();
+  }));
+
+  // Exclusão: motivo + ciência -> código por e-mail -> exclusão definitiva
+  const dlg = document.getElementById("dlg-excluir"), $id = id => document.getElementById(id);
+  let alvo = null, naEtapa2 = false;
+  const erro = msg => { const a = dlg.querySelector("[data-erro]"); a.textContent = msg || ""; a.classList.toggle("visivel", !!msg); };
+  const url = sufixo => `/api/termos/${encodeURIComponent(alvo.base)}/excluir${sufixo}`;
+  async function postar(sufixo, corpo) {
+    let r;
+    try {
+      r = await fetch(url(sufixo), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) });
+    } catch { throw new Error("Não foi possível falar com o servidor."); }
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.ok) throw new Error(j.erro || "Não foi possível concluir. Recarregue a página.");
+    return j;
+  }
+  function etapa2(ativa) {
+    naEtapa2 = ativa;
+    $id("excluir-etapa1").hidden = ativa; $id("excluir-etapa2").hidden = !ativa;
+    $id("excluir-ok").textContent = ativa ? "Excluir definitivamente" : "Enviar código por e-mail";
+  }
+  async function pedirCodigo() {
+    const j = await postar("/codigo", { motivo: $id("excluir-motivo").value });
+    $id("excluir-destino").textContent = j.destino; $id("excluir-validade").textContent = j.validade_min;
+    etapa2(true); $id("excluir-codigo").focus();
+  }
+  document.querySelectorAll("button.excluir").forEach(btn => btn.addEventListener("click", () => {
+    alvo = btn.dataset;
+    $id("excluir-qual").textContent = `Termo de ${alvo.tipo} de ${alvo.nome}, gerado em ${alvo.gerado}.`;
+    $id("excluir-motivo").value = ""; $id("excluir-codigo").value = ""; $id("excluir-ciente").checked = false;
+    etapa2(false); erro(""); dlg.showModal();
+  }));
+  dlg.querySelectorAll("[data-fechar]").forEach(b => b.addEventListener("click", () => dlg.close()));
+  $id("excluir-reenviar").addEventListener("click", async () => {
+    erro(""); try { await pedirCodigo(); } catch (e) { erro(e.message); }
+  });
+  $id("form-excluir").addEventListener("submit", async e => {
+    e.preventDefault(); erro("");
+    const botao = $id("excluir-ok"); botao.disabled = true;
+    try {
+      if (!naEtapa2) {
+        if (!$id("excluir-ciente").checked) throw new Error("Marque que você entende que a exclusão é definitiva.");
+        await pedirCodigo();
+      } else {
+        const j = await postar("", { motivo: $id("excluir-motivo").value, ciente: true, codigo: $id("excluir-codigo").value });
+        if (j.estoque_mantido && j.estoque_mantido.length) alert("Termo excluído. Estes itens continuam em posse no Controle de ativos e não voltaram ao estoque: " + j.estoque_mantido.join(", "));
+        location.reload();
+      }
+    } catch (ex) { erro(ex.message); } finally { botao.disabled = false; }
+  });
+</script>
+{% endblock %}
