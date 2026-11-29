@@ -1,4 +1,60 @@
-# Termo de Entrega de Ativos · Empresa
+# Sistema de Termos e Controle de Ativos de TI
+
+Aplicação web que tira da planilha e do papel o controle de equipamentos de TI: gera o termo de responsabilidade em PDF, envia para assinatura eletrônica, compara a entrega com a devolução apontando avarias e itens faltantes, controla o estoque e registra cada ação numa auditoria à prova de adulteração.
+
+**Projeto pessoal**, idealizado e desenvolvido do zero por [Leonardo Reis Duarte](https://www.linkedin.com/in/leonardo-duarte-418b9b107/) para resolver um gargalo real: o controle de ativos e a entrega e devolução de equipamentos. Diante dessa necessidade, o sistema foi adotado por uma empresa, onde está em uso. Desenvolvido com apoio de IA generativa.
+
+**[▶ Assistir à demonstração (2 min, dados fictícios)](docs/demo.mp4)**
+
+![Termo guiado com checklist por equipamento](docs/img/01-novo-termo-checklist.jpg)
+
+## O problema
+
+Na entrega de um notebook, monitor ou celular a um colaborador, o termo de responsabilidade era montado à mão, a assinatura dependia de papel e, na devolução, não havia como saber com segurança o que voltou, o que faltou e o que chegou avariado. O estoque e o histórico de cada equipamento ficavam espalhados em planilhas.
+
+## O que o sistema faz
+
+| | |
+|---|---|
+| **Termo guiado** | formulário em duas etapas, com checklist por tipo de equipamento e resumo que se atualiza enquanto você digita; dados do colaborador buscados no Microsoft 365 |
+| **PDF e assinatura eletrônica** | preenche o modelo oficial em Word, converte para PDF e envia para assinatura (D4Sign), acompanhando o status |
+| **Comparativo automático** | lê os termos de entrega e de devolução e aponta o que não voltou e as avarias novas; pendências exigem liberação justificada |
+| **Controle de ativos** | quem está com cada equipamento, histórico de trocas, nota de cuidado e painel com indicadores |
+| **Estoque** | saldo por modelo ajustado pelas entregas e devoluções, estoque ideal, alertas por e-mail e descarte com destino final |
+| **Assistente de IA** | tira dúvidas em cada tela e sugere compras para o estoque, **sem receber dados pessoais** (LGPD) |
+| **Auditoria** | registra tudo (logins, termos, assinaturas, alterações, exportações) em log encadeado por hash SHA-256, com selo diário e verificação de adulteração |
+| **Acesso seguro** | login com senha + código de 6 dígitos por e-mail, permissões por usuário e limite de tentativas |
+
+## Telas
+
+| Comparativo de entrega e devolução | Painel do controle de ativos |
+|---|---|
+| ![Comparativo](docs/img/02-comparativo-entrega-devolucao.jpg) | ![Painel](docs/img/03-painel-controle-de-ativos.jpg) |
+| **Assistente de IA no estoque** | **Auditoria** |
+| ![Assistente de IA](docs/img/04-assistente-ia-estoque.jpg) | ![Auditoria](docs/img/05-auditoria.jpg) |
+
+## Tecnologias
+
+- **Back-end:** Python 3.11+ e Flask, sem banco de dados (arquivos JSON/JSONL)
+- **Documentos:** python-docx para preencher o modelo Word e LibreOffice (headless) para gerar o PDF
+- **Integrações:** Microsoft Graph (diretório do Microsoft 365 e envio de e-mail), D4Sign (assinatura eletrônica), Groq (IA generativa), BrasilAPI (CEP)
+- **Front-end:** HTML, CSS e JavaScript puros
+- **Infraestrutura:** Docker, Caddy (HTTPS), backup cifrado com age, chaves em Docker secrets
+- **Qualidade e segurança:** 15 scripts de testes automatizados, verificação de segredos antes de cada commit (gitleaks), dependências com hash fixo e auditoria de vulnerabilidades (pip-audit)
+
+Em números: cerca de 9.200 linhas de Python na aplicação e 2.400 em testes.
+
+## Como rodar
+
+Pré-requisitos: Python 3.11+ e LibreOffice. Copie `.env.example` para `.env`, coloque o seu modelo em `modelo/termo_responsabilidade.docx` (veja `modelo/LEIAME.md`) e rode `./iniciar.sh` (Linux/macOS) ou `iniciar_windows.bat` (Windows). Depois abra http://localhost:5000. Instalação em servidor com Docker: [SERVIDOR.md](SERVIDOR.md).
+
+## Autor
+
+**Leonardo Reis Duarte**, Analista de Sistemas em Franca/SP · [LinkedIn](https://www.linkedin.com/in/leonardo-duarte-418b9b107/) · [GitHub](https://github.com/Leonardoduartt) · reisleonardo264@gmail.com
+
+---
+
+# Documentação técnica
 
 > **Versão pública (portfólio).** Esta cópia foi anonimizada para publicação: nomes, e-mails, domínio, endereço e CNPJ
 > da empresa foram trocados por exemplos fictícios (`empresa.com.br`, “Empresa Exemplo”). **Não acompanham o repositório:**
@@ -20,11 +76,11 @@ Aplicação web simples: você preenche os dados do novo colaborador e dos ativo
 - **Estoque:** saldo por modelo, ajustado sozinho pelas entregas e devoluções (termos e Controle de ativos), com estoque ideal, alerta por e-mail (`ESTOQUE_ALERTA_EMAILS`) descarte de ativos depreciados com destino final e exclusão de item com motivo, código por e-mail e log de auditoria.
 - No celular, o resumo vai para baixo do formulário e o botão “Gerar PDF” fica fixo no rodapé da tela.
 
-Capturas de tela na pasta `telas/` (fora do zip).
+Capturas de tela: veja o início deste README e a pasta [`docs/img`](docs/img).
 
 **Stack:** Python 3.11+ com Flask, `python-docx` para preencher o Word e LibreOffice (modo headless) para converter em PDF. Sem banco de dados.
 
-## Como rodar
+### Como rodar
 
 Pré-requisitos: **Python 3.11+** e **LibreOffice** instalados.
 
@@ -45,7 +101,7 @@ versões exatas e hashes (comando no topo do `requirements.in`) e é sempre inst
 digest. Para conferir vulnerabilidades conhecidas (pip-audit) e se o `requirements.txt` está em dia, rode
 `./verificar_dependencias.sh` (precisa só do Docker), por exemplo uma vez por mês e antes de publicar.
 
-## Docker para o time
+### Docker para o time
 
 O app roda **num único servidor Linux interno** e o time acessa pelo navegador em `https://termos.interno.empresa.com.br`. Assim todos veem os mesmos termos na hora. Não rode um container por pessoa: cada um teria a própria pasta `saida/` e os termos não seriam compartilhados.
 
@@ -62,7 +118,7 @@ Os dois reiniciam sozinhos com o servidor. Os termos ficam em `./saida`, que nã
 
 Mantenha **uma instância só**: os códigos de liberação e as travas de gravação ficam na memória do processo.
 
-## Login
+### Login
 
 Todo o site exige login. Só entram os e-mails listados em `acesso.py` (`USUARIOS`):
 
@@ -86,7 +142,7 @@ Regras:
 
 As senhas ficam só com hash (scrypt) em `saida/acesso/usuarios.json`, que entra no mesmo volume e no mesmo backup cifrado dos termos. A chave de sessão é a `SECRET_KEY` (em produção, em `secrets/secret_key`; só no uso local ela é gerada em `saida/acesso/chave_sessao`). Os usuários são mantidos na tela **Usuários e acessos** (menu com o seu nome, só administradores): incluir (só e-mails @empresa.com.br, ou `DOMINIOS_USUARIOS`), editar nome, perfil (Administrador ou Usuário), a permissão de liberar comparativos e a permissão **"Vê termos e dados pessoais"** (abrir PDFs e termos anexados e exportar CSV; administrador sempre pode, usuário novo nasce sem ela; sem ela, as listas de termos e comparativos mostram o CPF mascarado, como `***.456.789-**`, sem busca por CPF e sem o e-mail do colaborador, e o preenchimento pelo Microsoft 365 traz nome e e-mail, mas não telefone e endereço; cada ocultação fica na Auditoria como acesso negado), inativar/reativar (inativo perde o acesso na hora; ninguém é apagado) e enviar por e-mail o link de convite (72 h) ou de redefinição de senha (24 h, com opção de bloquear a senha atual). O link usa `SITE_URL_PUBLICA` (obrigatória em produção; nunca o cabeçalho Host). Em **Minha conta e senha** cada pessoa troca a própria senha (as outras sessões caem) e vê os últimos acessos. Tudo vai para a Auditoria. `USUARIOS_INICIAIS` em `acesso.py` é só o ponto de partida. O e-mail é enviado pelo Microsoft Graph (veja "Envio de e-mail"). Em testes locais, `EMAIL_SIMULADO=true` mostra o código no console.
 
-## Publicar como site
+### Publicar como site
 
 O servidor já usa o `waitress` (servidor de produção). Em qualquer opção:
 
@@ -94,7 +150,7 @@ O servidor já usa o `waitress` (servidor de produção). Em qualquer opção:
 - **Faça backup diário e cifrado da pasta `saida/`** (`backup.sh`): é o único lugar onde ficam os termos (não há banco de dados).
 - Prefira hospedagem no Brasil ou dentro da empresa (LGPD).
 
-### Opção 1: servidor interno (rede local), sem custo
+#### Opção 1: servidor interno (rede local), sem custo
 
 1. Numa máquina Windows sempre ligada, defina `HOST=0.0.0.0` no `.env`.
 2. Libere a porta no firewall (PowerShell como administrador):
@@ -102,7 +158,7 @@ O servidor já usa o `waitress` (servidor de produção). Em qualquer opção:
 3. Faça o app iniciar com o Windows: instale como serviço com o [NSSM](https://nssm.cc) (`nssm install TermosEmpresa <pasta>\.venv\Scripts\python.exe app.py`, com o diretório de trabalho na pasta do projeto) ou use o Agendador de Tarefas com o gatilho "Ao iniciar o sistema".
 4. Acesse por `http://IP-DA-MAQUINA:5000` (só dentro da rede ou VPN). Nesta opção o webhook da D4Sign não funciona, porque não há endereço público.
 
-### Opção 2 (recomendada): servidor interno + Cloudflare Tunnel
+#### Opção 2 (recomendada): servidor interno + Cloudflare Tunnel
 
 Endereço público com HTTPS sem abrir portas no roteador, e os dados continuam na empresa.
 
@@ -111,7 +167,7 @@ Endereço público com HTTPS sem abrir portas no roteador, e os dados continuam 
 3. Opcional: com o **Cloudflare Access**, exija login com e-mail @empresa.com.br. Nesse caso, libere o caminho `/webhook/d4sign/*` para a D4Sign conseguir entrar.
 4. No `.env`, preencha `SITE_URL_PUBLICA=https://termos.empresa.com.br` e `D4SIGN_WEBHOOK_SEGREDO`.
 
-### Opção 3: nuvem com Docker
+#### Opção 3: nuvem com Docker
 
 Para quando não há máquina sempre ligada. O `Dockerfile` já instala o LibreOffice e as fontes do modelo (Arial, Verdana e Carlito no lugar do Calibri). O `.dockerignore` impede que o `.env` e a pasta `saida/` entrem na imagem.
 
@@ -132,7 +188,7 @@ Para quando não há máquina sempre ligada. O `Dockerfile` já instala o LibreO
 
 Antes de publicar, gere um termo no Docker e compare com o PDF gerado no Windows (fontes e quebra de página).
 
-## O que vai para cada campo do documento
+### O que vai para cada campo do documento
 
 | Formulário | Campo no termo |
 |---|---|
@@ -180,7 +236,7 @@ O modelo `.docx` em si continua intacto.
 
 **Busca de CEP:** ao digitar os 8 dígitos, o servidor consulta a BrasilAPI (`/api/cep/v2/{cep}`) e preenche Rua, Bairro, Cidade e UF, levando o cursor ao campo Número. Tudo continua editável. Se o CEP não existir ou o serviço estiver fora do ar, a tela avisa e o endereço é digitado à mão. CEPs gerais de cidade vêm sem rua e bairro. A consulta passa pela rota `/api/cep/<cep>` do próprio app, que respeita o login do site.
 
-## Comparar entrega e devolução
+### Comparar entrega e devolução
 
 Menu **Comparar termos**: envie o PDF do termo de entrega e o do termo de devolução, ou escolha entre os termos gerados. O sistema lê os dois PDFs (gerados por este app, inclusive a versão assinada na D4Sign) e monta um relatório com o resultado **Liberado** ou **Pendente**.
 
@@ -195,13 +251,13 @@ Menu **Comparar termos**: envie o PDF do termo de entrega e o do termo de devolu
 
 Níveis de conservação: Novo (Lacrado) = Excelente > Bom > Recondicionado. Ativos são casados pelo número de patrimônio/série, sem diferenciar maiúsculas, espaços e hífens; acessórios, pelo nome e patrimônio. O relatório fica salvo em `saida/comparativos/` e pode ser impresso ou salvo em PDF pelo botão da página. Termos antigos, gerados antes do checklist por ativo, são lidos, mas o checklist aparece como “não encontrado” (Atenção).
 
-### Liberação manual
+#### Liberação manual
 
 Quando o resultado é **Pendente**, o relatório mostra o bloco **Liberação manual**. Depois da análise interna, o responsável marca **Liberar? Sim/Não**, escreve a justificativa e clica em **Registrar decisão**. A decisão fica gravada em nome de **quem está logado**: não há como escolher outro nome, e o login já confirma a pessoa com senha e código por e-mail.
 
 Só quem está em `RESPONSAVEIS` (`liberacao.py`) vê o formulário. Os outros usuários do site veem o relatório, mas não podem liberar. Com **Sim**, o comparativo passa a **Liberado manualmente**. Com **Não**, ele continua Pendente e pode receber outra decisão depois. Todas as decisões ficam no `.json` do comparativo, com nome, e-mail, justificativa e data. Decisões antigas, confirmadas por código, continuam aparecendo no histórico.
 
-### Envio de e-mail (Microsoft Graph)
+#### Envio de e-mail (Microsoft Graph)
 
 Os códigos do login saem de **suporte@empresa.com.br** pelo **Microsoft Graph**. O sistema usa um aplicativo do Entra ID sem usuário logado (fluxo *client credentials*), então nenhuma senha de e-mail fica guardada. Para testar sem e-mail, `EMAIL_SIMULADO=true` mostra o código só no console do servidor. **Nunca** use essa opção no site publicado.
 
@@ -222,14 +278,14 @@ Os códigos do login saem de **suporte@empresa.com.br** pelo **Microsoft Graph**
 
 Os e-mails enviados ficam na pasta **Itens Enviados** do suporte@.
 
-## Onde ficam os arquivos gerados
+### Onde ficam os arquivos gerados
 
 Em `saida/`, um par por termo:
 
 - `Termo_Responsabilidade_<Nome>_<data_hora>.pdf` (entrega) ou `Termo_Devolucao_<Nome>_<data_hora>.pdf` (devolução)
 - `Termo_Responsabilidade_<Nome>_<data_hora>.json` com os dados, o e-mail do colaborador e o resultado do envio D4Sign
 
-## D4Sign (V2)
+### D4Sign (V2)
 
 O módulo `d4sign.py` já está pronto e é chamado a cada termo gerado, mas roda em **modo simulação** (`D4SIGN_ENABLED=false`): não envia nada, só registra para quem enviaria (e-mail do colaborador + **um** responsável da Empresa como testemunha).
 
@@ -256,7 +312,7 @@ Fluxo implementado: upload do PDF no cofre → (webhook, se configurado) → cad
 
 A D4Sign passa a avisar o sistema em `/webhook/d4sign/<segredo>`, e a coluna "Assinatura" mostra **Aguardando (1/2)**, **Assinado**, **Cancelado** ou **E-mail não entregue**. Essa rota não pede o login do site. Ela é protegida pelo segredo na URL e pelo cabeçalho `Content-Hmac` (`sha256=` + HMAC-SHA256 do UUID do documento). Avisos sem HMAC válido são recusados. Avisos sem `event_datetime` legível, ou fora do prazo (`D4SIGN_WEBHOOK_TOLERANCIA_HORAS`, padrão 24 h), também são recusados (400). O aviso de **documento finalizado** só é gravado depois que o sistema confirma na API da D4Sign (`GET /documents/{uuid}`, situação 4 = Finalizado; por isso o `D4SIGN_TOKEN_API` precisa estar preenchido). Se a consulta falhar (503) ou a situação não for "finalizado" (409), o termo não muda e a recusa vai para a Auditoria como `webhook_recusado`.
 
-## Assistente de IA
+### Assistente de IA
 
 Em todas as telas (para quem está logado), o balão **Dúvidas?** no canto inferior direito abre um chat com IA. As perguntas sugeridas e o que a IA sabe mudam conforme a tela (`TELAS` em `assistente.py`):
 
@@ -286,7 +342,7 @@ Para ter limites maiores, mude o plano da conta em https://console.groq.com/sett
 
 Sem `GROQ_API_KEY`, o balão não aparece. A chave fica só no servidor (o navegador fala com `/api/assistente`, que exige login). **LGPD:** vão para a IA apenas os ativos e acessórios (tipo, modelo, estado, checklist e observações), os pontos do comparativo e contagens, nunca nome, CPF, RG, endereço, e-mail, número de patrimônio ou fotos. Cada usuário pode fazer até 30 perguntas a cada 10 minutos. A conversa não é gravada no servidor.
 
-## Segurança: chaves, publicação, backup e testes
+### Segurança: chaves, publicação, backup e testes
 
 **Chaves.** No Windows (uso local), ficam no `.env`, criptografadas com DPAPI (`python segredos.py proteger`). No
 servidor Linux, cada chave é um arquivo em `secrets/` (pasta 700, arquivos 600, dono = usuário do app), lido pelo
@@ -324,7 +380,7 @@ barra chave em claro e arquivo proibido com `procurar_segredos.py --staged` e co
 [gitleaks](https://github.com/gitleaks/gitleaks) (binário ou imagem Docker fixada; regras em `.gitleaks.toml`).
 **Antes de publicar:** `./verificar_dependencias.sh` (pip-audit e hashes).
 
-## Estrutura
+### Estrutura
 
 ```
 app.py              rotas web, validação e login
@@ -353,6 +409,6 @@ Windows:  publicar.ps1, empacotar.ps1, pacote.ps1, migrar_dados.ps1, iniciar_win
 Git:      .githooks/pre-commit, .gitleaks.toml, procurar_segredos.py
 ```
 
-## Observações sobre o modelo
+### Observações sobre o modelo
 
 - Para trocar o modelo, substitua `modelo/termo_responsabilidade.docx` mantendo os mesmos rótulos (“Nome:”, “Equipamento:”, “Cidade - UF, …”).
